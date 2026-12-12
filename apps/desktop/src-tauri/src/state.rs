@@ -6,7 +6,8 @@ use rustforge_storage::Workspace;
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
-    sync::Mutex,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -20,15 +21,29 @@ pub struct App {
     pub rcon: Connections,
     pub recovery: Mutex<HashMap<String, (u64, u8)>>,
     pub activity: Mutex<crate::activity::Activity>,
-    pub map: tokio::sync::Mutex<Option<(String, Vec<u8>)>>,
+    pub map: crate::world::MapCache,
     pub players: Mutex<rusqlite::Connection>,
     pub players_pending: Mutex<HashSet<String>>,
+    pub operations: crate::operations::Journal,
+    pub archive_io: tokio::sync::Semaphore,
+    snapshots: Mutex<HashMap<(String, &'static str), SnapshotSlot>>,
 }
 
+type SnapshotSlot = Arc<tokio::sync::Mutex<Option<(Instant, Result<serde_json::Value>)>>>;
+
 impl App {
+    pub fn invalidate_connection(&self, id: &str) {
+        self.rcon.invalidate(id);
+        if let Ok(mut snapshots) = self.snapshots.lock() {
+            snapshots.retain(|(instance, _), _| instance != id);
+        }
+    }
     pub fn open(data_dir: PathBuf) -> Result<Self> {
+        let workspace = Workspace::open(&data_dir)?;
         Ok(Self {
-            workspace: Workspace::open(&data_dir)?,
+            operations: crate::operations::Journal::open(&data_dir.join("operations.sqlite"))?,
+            archive_io: tokio::sync::Semaphore::new(2),
+            workspace,
             players: Mutex::new(crate::players::open(&data_dir.join("players.sqlite"))?),
             players_pending: Mutex::default(),
             data_dir,
@@ -39,7 +54,8 @@ impl App {
             rcon: Connections::default(),
             recovery: Mutex::default(),
             activity: Mutex::default(),
-            map: tokio::sync::Mutex::new(None),
+            map: Default::default(),
+            snapshots: Mutex::default(),
         })
     }
 }
@@ -62,9 +78,56 @@ pub fn logger(handle: &AppHandle, id: &str) -> impl Fn(&str, &str) + Send + Sync
             runtime.log(&id, if player_event { "player" } else { source }, text);
         };
         if player_event {
+            if let Ok(mut snapshots) = app.snapshots.lock() {
+                snapshots.remove(&(id.clone(), "playerlist"));
+            }
             let _ = handle.emit("players-changed", &id);
         }
     }
+}
+
+pub async fn telemetry(handle: &AppHandle, profile: &Profile, command: String) -> Result<String> {
+    handle
+        .state::<App>()
+        .rcon
+        .sample(
+            profile,
+            || {
+                rustforge_storage::secret(&profile.id, "access")?
+                    .ok_or_else(|| error("Set the WebRCON password in the instance settings."))
+            },
+            command,
+            logger(handle, &profile.id),
+        )
+        .await
+}
+
+pub async fn snapshot(
+    handle: &AppHandle,
+    profile: &Profile,
+    command: &'static str,
+) -> Result<serde_json::Value> {
+    let app = handle.state::<App>();
+    let slot = app
+        .snapshots
+        .lock()
+        .map_err(error)?
+        .entry((profile.id.clone(), command))
+        .or_default()
+        .clone();
+    let mut cached = slot.lock().await;
+    if let Some((at, value)) = cached
+        .as_ref()
+        .filter(|(at, _)| at.elapsed() < Duration::from_secs(2))
+    {
+        let _ = at;
+        return value.clone();
+    }
+    let value = telemetry(handle, profile, command.into())
+        .await
+        .and_then(|text| serde_json::from_str(&text).map_err(error));
+    *cached = Some((Instant::now(), value.clone()));
+    value
 }
 
 fn player_connection(text: &str) -> bool {

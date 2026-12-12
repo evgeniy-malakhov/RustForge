@@ -3,8 +3,34 @@ use rustforge_core::{error, Profile, Result};
 use rustforge_map::MAX_MAP_BYTES;
 use rustforge_storage::files;
 use serde::Serialize;
-use std::{fs, io::Read};
+use std::{
+    collections::HashMap,
+    fs,
+    io::Read,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 use tauri::{ipc::Response, AppHandle, Manager, State};
+
+type MapSlot = Arc<tokio::sync::Mutex<Option<(Instant, Vec<u8>)>>>;
+
+#[derive(Default)]
+pub struct MapCache(std::sync::Mutex<HashMap<String, MapSlot>>);
+
+impl MapCache {
+    fn slot(&self, key: String) -> Result<MapSlot> {
+        let mut cache = self.0.lock().map_err(error)?;
+        if let Some(slot) = cache.get(&key) {
+            return Ok(slot.clone());
+        }
+        if cache.len() >= 4 {
+            if let Some(old) = cache.keys().next().cloned() {
+                cache.remove(&old);
+            }
+        }
+        Ok(cache.entry(key).or_default().clone())
+    }
+}
 
 #[tauri::command]
 pub(crate) async fn open_fight_map(
@@ -105,7 +131,6 @@ pub(crate) async fn render_world(
     if !candidates(&profile)?.iter().any(|item| item.name == name) {
         return Err("Choose a map file listed for this instance.".into());
     }
-    let mut cache = app.map.lock().await;
     let key;
     let file = if profile.mode == "local" {
         let file = files::scoped(
@@ -119,18 +144,19 @@ pub(crate) async fn render_world(
             metadata.modified().ok(),
             metadata.len()
         );
-        if let Some((cached, png)) = cache.as_ref().filter(|(cached, _)| cached == &key) {
-            let _ = cached;
-            return Ok(Response::new(png.clone()));
-        }
         Some(file)
     } else {
         key = format!("{}:{}", profile.id, profile.map_url);
-        if let Some((_, png)) = cache.as_ref().filter(|(cached, _)| cached == &key) {
-            return Ok(Response::new(png.clone()));
-        }
         None
     };
+    let slot = app.map.slot(key)?;
+    let mut cache = slot.lock().await;
+    if let Some((_, png)) = cache
+        .as_ref()
+        .filter(|(at, _)| file.is_some() || at.elapsed() < Duration::from_secs(600))
+    {
+        return Ok(Response::new(png.clone()));
+    }
     let remote = if file.is_none() {
         Some(
             rustforge_api::fetch(
@@ -162,36 +188,48 @@ pub(crate) async fn render_world(
     })
     .await
     .map_err(error)??;
-    *cache = Some((key, encoded.clone()));
+    *cache = Some((Instant::now(), encoded.clone()));
     Ok(Response::new(encoded))
 }
 
 #[tauri::command]
-pub(crate) async fn world_backups(app: State<'_, App>, id: String) -> Result<Vec<String>> {
+pub(crate) async fn world_backups(
+    app: State<'_, App>,
+    id: String,
+) -> Result<Vec<rustforge_storage::maintenance::Archive>> {
     let profile = app.workspace.profile(&id)?;
     profile.local()?;
+    tauri::async_runtime::spawn_blocking(move || rustforge_storage::maintenance::archives(&profile))
+        .await
+        .map_err(error)?
+}
+
+#[tauri::command]
+pub(crate) async fn verify_world_backup(
+    app: State<'_, App>,
+    id: String,
+    archive: String,
+) -> Result<String> {
+    let profile = app.workspace.profile(&id)?;
+    profile.local()?;
+    let _archive = app.archive_io.acquire().await.map_err(error)?;
     tauri::async_runtime::spawn_blocking(move || {
-        if !profile.root.is_dir() {
-            return Ok(Vec::new());
-        }
-        let root = files::scoped(&profile.root, ".rustforge-backups")?;
-        if !root.is_dir() {
-            return Ok(Vec::new());
-        }
-        let prefix = format!("{}-", profile.identity);
-        let mut paths = fs::read_dir(root)
-            .map_err(error)?
-            .flatten()
-            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
-            .filter_map(|entry| entry.file_name().into_string().ok())
-            .filter(|name| name.starts_with(&prefix) && name.ends_with(".zip"))
-            .collect::<Vec<_>>();
-        paths.sort_unstable_by(|a, b| b.cmp(a));
-        paths.truncate(100);
-        Ok(paths)
+        rustforge_storage::maintenance::verify(&profile, &archive)
     })
     .await
     .map_err(error)?
+}
+
+#[tauri::command]
+pub(crate) async fn interrupted_maintenance(
+    app: State<'_, App>,
+    id: String,
+) -> Result<Option<rustforge_storage::maintenance::Plan>> {
+    let profile = app.workspace.profile(&id)?;
+    profile.local()?;
+    tauri::async_runtime::spawn_blocking(move || rustforge_storage::maintenance::pending(&profile))
+        .await
+        .map_err(error)?
 }
 
 #[tauri::command]
@@ -200,16 +238,56 @@ pub(crate) async fn restore_world(
     id: String,
     archive: String,
 ) -> Result<String> {
+    change_world(handle, id, "Restore", move |profile| {
+        rustforge_storage::maintenance::restore(&profile, &archive).map(|result| (result, false))
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn recover_maintenance(
+    handle: AppHandle,
+    id: String,
+    rollback: bool,
+) -> Result<String> {
+    change_world(
+        handle,
+        id,
+        if rollback {
+            "Roll back maintenance"
+        } else {
+            "Continue maintenance"
+        },
+        move |profile| {
+            let was_wipe = rustforge_storage::maintenance::pending(&profile)?
+                .is_some_and(|plan| plan.action == "Wipe" && !plan.rolling_back);
+            let result = rustforge_storage::maintenance::recover(&profile, rollback)?;
+            Ok((result, was_wipe && !rollback))
+        },
+    )
+    .await
+}
+
+async fn change_world(
+    handle: AppHandle,
+    id: String,
+    title: &'static str,
+    operation: impl FnOnce(rustforge_core::Profile) -> Result<(String, bool)> + Send + 'static,
+) -> Result<String> {
     let app = handle.state::<App>();
     let profile = app.workspace.profile(&id)?;
-    server::reserve(&app, &profile, "Restoring", true, None)?;
-    let result =
-        tauri::async_runtime::spawn_blocking(move || files::restore_world(&profile, &archive))
-            .await;
-    server::finished(&app, &id);
-    let result = result.map_err(error)?;
-    if result.is_ok() {
+    crate::operations::manual(&handle, &profile, title, async {
+        let _archive = app.archive_io.acquire().await.map_err(error)?;
+        server::reserve(&app, &profile, title, true, None)?;
+        let instance = profile.clone();
+        let result = tauri::async_runtime::spawn_blocking(move || operation(instance)).await;
+        server::finished(&app, &id);
+        let (message, wipe) = result.map_err(error)??;
         activity::forget_world(&app, &id);
-    }
-    result
+        if wipe {
+            crate::players::wipe(&app, &id);
+        }
+        Ok(message)
+    })
+    .await
 }

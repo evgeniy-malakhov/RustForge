@@ -71,6 +71,7 @@ export function mountPlugins(host, id, call, confirmAction, signal) {
       const actions = (plugin.config ? action('Config','config','file-json') : '') +
         (releaseStatus(plugin, release).update ? action('Update','update','download','primary') : '') +
         (plugin.origin && !release ? action('Reinstall from source','update','download') : '') +
+        (plugin.rollback ? action('Roll back','rollback','rotate-cw') : '') +
         (plugin.enabled ? action('Reload','reload','rotate-cw') + action('Disable','disable','square') : action('Enable','enable','play')) +
         action('Remove','remove','trash-2','danger');
       return pluginCard({ current:plugin, release, title:release?.title || plugin.name, publisher:release?.author || plugin.origin?.provider, actions });
@@ -133,7 +134,7 @@ export function mountPlugins(host, id, call, confirmAction, signal) {
       const change = await request();
       if (signal.aborted) return;
       setNotice([t(change.state), change.detail].filter(Boolean).join(' · '),
-        change.state.includes('unconfirmed') ? 'warning' : '');
+        /unconfirmed|failed|requested/.test(change.state) ? 'warning' : '');
       await refreshInstalled();
       if (host.querySelector('[data-plugin-view="browse"]').hidden === false) await search();
       else checkReleases();
@@ -172,6 +173,7 @@ export function mountPlugins(host, id, call, confirmAction, signal) {
       }
       const modify = () => operate(button, () => call('manage_plugin', { id, plugin:value, operation:command }));
       if (command === 'remove') return confirmAction('Remove plugin', 'Move the script to the instance trash and keep its configuration.', 'Remove', modify);
+      if (command === 'rollback') return confirmAction('Roll back plugin','Restore the previous script and configuration.','Roll back',modify);
       return modify();
     } catch (error) { if (!signal.aborted) setNotice(t(String(error)), 'error'); }
   }, { signal });

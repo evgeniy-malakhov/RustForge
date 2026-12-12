@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RustForgePlayers", "RustForge", "1.0.0")]
+    [Info("RustForgePlayers", "RustForge", "1.1.0")]
     [Description("Player sessions, combat, and moderation events for RustForge")]
     public sealed class RustForgePlayers : RustPlugin
     {
@@ -24,6 +24,7 @@ namespace Oxide.Plugins
         private sealed class Journal
         {
             public long Sequence;
+            public long DroppedThrough;
             public List<JObject> Events = new List<JObject>();
             public Dictionary<ulong, long> Mutes = new Dictionary<ulong, long>();
         }
@@ -33,6 +34,8 @@ namespace Oxide.Plugins
         private void Init()
         {
             journal = Interface.Oxide.DataFileSystem.ReadObject<Journal>(Name) ?? new Journal();
+            PrunePrivateData();
+            timer.Every(3600f, PrunePrivateData);
             timer.Every(15f, Save);
             timer.Every(5f, ExpireMutes);
         }
@@ -59,8 +62,22 @@ namespace Oxide.Plugins
             row["at"] = Now();
             journal.Events.Add(row);
             if (journal.Events.Count > EventLimit + 256)
-                journal.Events.RemoveRange(0, journal.Events.Count - EventLimit);
+            {
+                var count = journal.Events.Count - EventLimit;
+                journal.DroppedThrough = Math.Max(journal.DroppedThrough, (long)journal.Events[count - 1]["seq"]);
+                journal.Events.RemoveRange(0, count);
+            }
             dirty = true;
+        }
+
+        private void PrunePrivateData()
+        {
+            var at = Now();
+            if (journal.Events.RemoveAll(row => (string)row["kind"] == "chat" && (long)row["at"] < at - 14 * 86400) > 0)
+                dirty = true;
+            foreach (var row in journal.Events)
+                if (row["ip"] != null && (long)row["at"] < at - 30 * 86400)
+                    dirty |= row.Remove("ip");
         }
 
         private void Phase(string kind, Connection connection)
@@ -206,7 +223,9 @@ namespace Oxide.Plugins
         {
             if (arg.Connection != null) return;
             long.TryParse(arg.GetString(0), out var after);
-            arg.ReplyWith(JsonConvert.SerializeObject(journal.Events.Where(row => (long)row["seq"] > after).Take(128)));
+            var events = journal.Events.Where(row => (long)row["seq"] > after).Take(128);
+            arg.ReplyWith(arg.GetString(1) == "meta" ? JsonConvert.SerializeObject(new { events, droppedThrough = journal.DroppedThrough })
+                : JsonConvert.SerializeObject(events));
         }
 
         [ConsoleCommand("rustforge.player.teleport")]

@@ -175,6 +175,9 @@ function overview() {
         active?.mode === 'panel' ? action('Open API', 'navigate', 'braces', 'primary', 'data-page="api"') :
         active ? action('Open console', 'navigate', 'terminal', 'primary', 'data-page="console"') : action('Create instance', 'new', 'plus', 'primary')}</div>
     </section>
+    <div id="maintenance-alert" class="notice error maintenance-alert" hidden><div><strong>${esc(t('Interrupted maintenance'))}</strong>
+      <p>${esc(t('Resolve interrupted maintenance before starting the server.'))}</p></div>
+      ${action('Review recovery','navigate','archive','','data-page="maintenance"')}</div>
     ${active ? `<div class="server-shortcuts" aria-label="${esc(t('Server tools'))}">${[
       ['map', 'map', 'Terrain and live activity'], ['chat', 'list', 'Messages and channels'],
       ['maintenance', 'archive', 'Wipes, restarts and backups'], ['console', 'terminal', 'Logs and commands'],
@@ -239,6 +242,7 @@ function drawOverview() {
   ];
   const host = document.querySelector('#metrics');
   if (!host) return;
+  document.querySelector('#maintenance-alert').hidden=!status?.maintenancePending;
   host.innerHTML = metrics.map(([name, value, caption, image, color]) =>
     `<section class="card metric"><div><span>${esc(t(name))}</span><span class="metric-icon ${color}">${icon(image)}</span></div><strong>${esc(value)}</strong><small>${esc(t(caption))}</small></section>`).join('');
   document.querySelector('#live-state').innerHTML = badge(active ? statusLabel(active) : 'No instance', connection(status));
@@ -267,12 +271,13 @@ function drawOverview() {
 }
 
 function updateLifecycleControls() {
-  const status = readStatus()?.state;
+  const sample = readStatus();
+  const status = sample?.state;
   const busy = state.pending.has(state.id);
   const remote = profile()?.mode === 'rcon';
   for (const control of root.querySelectorAll('[data-lifecycle]')) {
     const starting = control.dataset.op === 'start';
-    control.disabled = busy || (starting ? Boolean(status && !['Stopped', 'Disconnected'].includes(status)) :
+    control.disabled = busy || (starting ? Boolean(sample?.maintenancePending || (status && !['Stopped', 'Disconnected'].includes(status))) :
       !(['Online', 'Starting'].includes(status) || (remote && status === 'Disconnected')));
   }
 }
@@ -384,7 +389,8 @@ function installPage() {
       ${action('Open output', 'navigate', 'terminal', '', 'data-page="console"')}</div></div>`, '', 'package') +
     frameworkPanel() +
     card('World maintenance', `<div class="card-pad actions">
-      ${action('Create backup', 'server', 'archive', '', 'data-op="backup"')}
+      ${action('World snapshot', 'server', 'archive', '', 'data-op="backup"')}
+      ${action('Full server data backup', 'server', 'archive', '', 'data-op="backup-full"')}
       ${action('Wipe map', 'server', 'map', 'danger', 'data-op="wipe"')}
       ${action('Wipe map + blueprints', 'server', 'trash-2', 'danger', 'data-op="wipe-blueprints"')}</div>`, '', 'archive');
 }

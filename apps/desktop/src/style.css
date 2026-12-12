@@ -261,6 +261,8 @@ dialog h2 { margin: 0; font-size: 18px; }
 .hero-icon { border-color: var(--accent-line); background: var(--accent-soft); }
 .button.danger { color: var(--danger-ink); border-color: #e3696855; background: #e3696815; }
 .server-shortcuts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.maintenance-alert:not([hidden]) { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+.maintenance-alert p { margin:5px 0 0; }
 .server-shortcut { display: flex; align-items: center; min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding-right: 5px; }
 .server-shortcut:focus-within, .server-shortcut:hover { border-color: var(--accent-line); }
 .shortcut-main { display: flex; min-width: 0; flex: 1; align-items: center; gap: 9px; border: 0; background: none; text-align: left; padding: 10px; border-radius: 9px; }

@@ -33,12 +33,94 @@ pub(crate) struct InstalledPlugin {
     enabled: bool,
     version: Option<String>,
     origin: Option<Origin>,
+    rollback: bool,
+    activation: Option<String>,
+    loaded: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize)]
 struct Origin {
     provider: String,
     reference: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct PreviousPlugin {
+    script: String,
+    config: Option<String>,
+    origin: Option<String>,
+}
+
+fn revision_path(profile: &Profile, name: &str, suffix: &str) -> Result<PathBuf> {
+    files::scoped(
+        &profile.root,
+        &format!(
+            ".rustforge-plugin-rollback/{}/{name}.{suffix}",
+            profile.framework
+        ),
+    )
+}
+
+fn write_revision(path: &std::path::Path, content: &[u8]) -> Result<()> {
+    fs::create_dir_all(path.parent().ok_or("Missing plugin revision directory.")?)
+        .map_err(error)?;
+    atomic_write(path, content)
+}
+
+fn optional_text(path: &std::path::Path, max: u64) -> Result<Option<String>> {
+    match fs::metadata(path) {
+        Ok(meta) if meta.is_file() && meta.len() <= max => {
+            fs::read_to_string(path).map(Some).map_err(error)
+        }
+        Ok(_) => Err("A plugin revision file is too large or is not a regular file.".into()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(error(err)),
+    }
+}
+
+pub(crate) fn save_previous(profile: &Profile, name: &str, path: &std::path::Path) -> Result<()> {
+    let Some(script) = optional_text(path, 4 * 1024 * 1024)? else {
+        return Ok(());
+    };
+    let config = optional_text(
+        &files::scoped(&profile.root, &config_path(profile, name)?)?,
+        2 * 1024 * 1024,
+    )?;
+    let origin = optional_text(&origin_path(profile, name)?, 16 * 1024)?;
+    write_revision(
+        &revision_path(profile, name, "json")?,
+        &serde_json::to_vec(&PreviousPlugin {
+            script,
+            config,
+            origin,
+        })
+        .map_err(error)?,
+    )
+}
+
+pub(crate) fn activation(profile: &Profile, name: &str, state: &str) -> Result<()> {
+    write_revision(&revision_path(profile, name, "status")?, state.as_bytes())
+}
+
+fn restore_optional(path: &std::path::Path, value: Option<String>) -> Result<()> {
+    match value {
+        Some(content) => write_revision(path, content.as_bytes()),
+        None if path.is_file() => fs::remove_file(path).map_err(error),
+        None => Ok(()),
+    }
+}
+
+fn rollback(profile: &Profile, name: &str, path: &std::path::Path) -> Result<()> {
+    let raw = optional_text(&revision_path(profile, name, "json")?, 16 * 1024 * 1024)?
+        .ok_or("This plugin has no saved revision.")?;
+    let restore: PreviousPlugin = serde_json::from_str(&raw).map_err(error)?;
+    activation(profile, name, "Written to disk")?;
+    restore_optional(
+        &files::scoped(&profile.root, &config_path(profile, name)?)?,
+        restore.config,
+    )?;
+    restore_optional(&origin_path(profile, name)?, restore.origin)?;
+    atomic_write(path, restore.script.as_bytes())
 }
 
 #[tauri::command]
@@ -81,11 +163,15 @@ fn origin_path(profile: &Profile, name: &str) -> Result<PathBuf> {
 
 #[tauri::command]
 pub(crate) async fn installed_plugins(
+    handle: AppHandle,
     app: State<'_, App>,
     id: String,
 ) -> Result<Vec<InstalledPlugin>> {
     let profile = app.workspace.profile(&id)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    let instance = profile.clone();
+    let running = app.runtime.lock().map_err(error)?.pid(&id)?.is_some();
+    let files = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<InstalledPlugin>> {
+        let profile = instance;
         let (scripts, _, _) = directories(&profile)?;
         if !profile.root.is_dir() {
             return Ok(Vec::new());
@@ -125,19 +211,52 @@ pub(crate) async fn installed_plugins(
                 enabled,
                 version,
                 origin,
+                rollback: revision_path(&profile, name, "json")?.is_file(),
+                activation: optional_text(&revision_path(&profile, name, "status")?, 1024)
+                    .ok()
+                    .flatten(),
+                loaded: None,
             });
         }
         plugins.sort_unstable_by_key(|plugin| plugin.name.to_ascii_lowercase());
         Ok(plugins)
-    })
-    .await
-    .map_err(error)?
+    });
+    let live = async {
+        if !running {
+            return None;
+        }
+        let prefix = directories(&profile).ok()?.2;
+        let reply = crate::state::telemetry(&handle, &profile, format!("{prefix}.plugins"))
+            .await
+            .ok()?;
+        (reply.contains("Listing ") || reply.contains("hook time")).then_some(reply)
+    };
+    let (files, live) = tokio::join!(files, live);
+    let mut files = files.map_err(error)??;
+    if let Some(list) = live {
+        for plugin in &mut files {
+            let name = plugin_key(&plugin.name);
+            plugin.loaded = Some(list.lines().any(|line| {
+                let label = if let Some(value) = line.split('"').nth(1) {
+                    value
+                } else {
+                    line.trim_start().split("  ").next().unwrap_or_default()
+                };
+                plugin_key(label) == name
+                    && plugin
+                        .version
+                        .as_ref()
+                        .is_none_or(|version| line.contains(version))
+            }));
+        }
+    }
+    Ok(files)
 }
 
 #[derive(Serialize)]
 pub(crate) struct Change {
-    state: &'static str,
-    detail: String,
+    pub(crate) state: &'static str,
+    pub(crate) detail: String,
 }
 
 fn plugin_key(text: &str) -> String {
@@ -152,7 +271,12 @@ fn applied_message(text: &str) -> bool {
     lower.contains("loaded plugin") && !lower.contains("unloaded plugin")
 }
 
-async fn apply(handle: &AppHandle, profile: &Profile, name: &str, from: u64) -> Result<Change> {
+pub(crate) async fn apply(
+    handle: &AppHandle,
+    profile: &Profile,
+    name: &str,
+    from: u64,
+) -> Result<Change> {
     let app = handle.state::<App>();
     if app
         .runtime
@@ -171,10 +295,15 @@ async fn apply(handle: &AppHandle, profile: &Profile, name: &str, from: u64) -> 
     let detail = match reply {
         Ok(reply) => reply,
         Err(err) => {
+            let lower = err.to_ascii_lowercase();
             return Ok(Change {
-                state: "Saved, activation unconfirmed",
+                state: if lower.contains("compil") || lower.contains("failed to load") {
+                    "Saved, activation failed"
+                } else {
+                    "Saved, activation unconfirmed"
+                },
                 detail: err,
-            })
+            });
         }
     };
     let lower = detail.to_ascii_lowercase();
@@ -183,7 +312,7 @@ async fn apply(handle: &AppHandle, profile: &Profile, name: &str, from: u64) -> 
         .any(|word| lower.contains(word))
     {
         return Ok(Change {
-            state: "Saved, activation unconfirmed",
+            state: "Saved, activation failed",
             detail,
         });
     }
@@ -212,7 +341,7 @@ async fn apply(handle: &AppHandle, profile: &Profile, name: &str, from: u64) -> 
                         } else if lower.contains("error while compiling")
                             || lower.contains("failed to load")
                         {
-                            Some(("Saved, activation unconfirmed", line.text.clone()))
+                            Some(("Saved, activation failed", line.text.clone()))
                         } else {
                             None
                         }
@@ -331,6 +460,8 @@ async fn install_script(
             };
             fs::create_dir_all(path.parent().ok_or("Missing plugins directory.")?)
                 .map_err(error)?;
+            save_previous(&instance, &file_name, &path)?;
+            activation(&instance, &file_name, "Written to disk")?;
             atomic_write(&path, &bytes)?;
             let tracking = origin_path(&instance, &file_name)?;
             if let Some(origin) = origin {
@@ -356,6 +487,7 @@ async fn install_script(
                 detail: String::new(),
             }
         };
+        activation(&profile, &name, change.state)?;
         logger(&handle, &id)("plugin", &format!("{name} · {}", change.state));
         Ok(change)
     }
@@ -387,6 +519,28 @@ pub(crate) async fn manage_plugin(
             (runtime.sequence, runtime.pid(&id)?.is_some())
         };
         match operation.as_str() {
+            "rollback" if active.is_file() || disabled.is_file() => {
+                let enabled = active.is_file();
+                let path = if enabled { active } else { disabled };
+                let instance = profile.clone();
+                let name = name.to_owned();
+                let restore_name = name.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    rollback(&instance, &restore_name, &path)
+                })
+                .await
+                .map_err(error)??;
+                let change = if enabled {
+                    apply(&handle, &profile, &name, from).await?
+                } else {
+                    Change {
+                        state: "Previous plugin restored while disabled",
+                        detail: String::new(),
+                    }
+                };
+                activation(&profile, &name, change.state)?;
+                return Ok(change);
+            }
             "reload" if active.is_file() => return apply(&handle, &profile, name, from).await,
             "enable" if disabled.is_file() && !active.exists() => {
                 fs::rename(disabled, active).map_err(error)?;
@@ -463,12 +617,34 @@ pub(crate) async fn apply_plugin_config(
     let result = async {
         let from = app.runtime.lock().map_err(error)?.sequence;
         let instance = profile.clone();
+        let name = plugin.clone();
         tauri::async_runtime::spawn_blocking(move || {
-            files::write(&instance, &path, Some(previous), &content)
+            let directory = directories(&instance)?.0;
+            let active = files::scoped(&instance.root, &format!("{directory}/{name}.cs"))?;
+            let enabled = active.is_file();
+            let script = if enabled {
+                active
+            } else {
+                files::scoped(&instance.root, &format!("{directory}/{name}.cs.disabled"))?
+            };
+            save_previous(&instance, &name, &script)?;
+            files::write(&instance, &path, Some(previous), &content)?;
+            activation(&instance, &name, "Written to disk")?;
+            Ok::<_, String>(enabled)
         })
         .await
         .map_err(error)??;
-        let change = apply(&handle, &profile, &plugin, from).await?;
+        let directory = directories(&profile)?.0;
+        let enabled = files::scoped(&profile.root, &format!("{directory}/{plugin}.cs"))?.is_file();
+        let change = if enabled {
+            apply(&handle, &profile, &plugin, from).await?
+        } else {
+            Change {
+                state: "Plugin updated while disabled",
+                detail: String::new(),
+            }
+        };
+        activation(&profile, &plugin, change.state)?;
         logger(&handle, &id)("plugin", &format!("{plugin} · {}", change.state));
         Ok(change)
     }

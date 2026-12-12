@@ -108,7 +108,7 @@ pub async fn lifecycle(
             }
         }
         systemctl(profile, action).await?;
-        state.rcon.invalidate(&profile.id);
+        state.invalidate_connection(&profile.id);
         Ok(format!("Remote service {action} completed."))
     }
     .await;

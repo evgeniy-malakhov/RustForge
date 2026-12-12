@@ -148,7 +148,7 @@ pub(crate) fn save_profile(
     }) {
         crate::activity::forget_world(&app, &profile.id);
     }
-    app.rcon.invalidate(&profile.id);
+    app.invalidate_connection(&profile.id);
     Ok(profile)
 }
 
@@ -162,12 +162,15 @@ pub(crate) fn remove_profile(app: State<'_, App>, id: String) -> Result<()> {
         store.profiles.retain(|profile| profile.id != id);
         store.notes.remove(&id);
         store.running_intent.remove(&id);
+        for job in store.jobs.iter().filter(|job| job.profile_id == id) {
+            app.operations.cancel_schedule(&job.id)?;
+        }
         store.jobs.retain(|job| job.profile_id != id);
         Ok(())
     })?;
     runtime.logs.remove(&id);
     crate::activity::forget_world(&app, &id);
-    app.rcon.invalidate(&id);
+    app.invalidate_connection(&id);
     for kind in ["access", "branch", "players-steam", "players-ipinfo"] {
         if let Ok(entry) = credential(&id, kind) {
             let _ = entry.delete_credential();
@@ -187,6 +190,7 @@ pub(crate) struct Status {
     uptime: Option<u64>,
     info: Value,
     connection_error: Option<String>,
+    maintenance_pending: bool,
 }
 
 #[tauri::command]
@@ -229,26 +233,27 @@ pub(crate) async fn server_status(
         uptime,
         info: Value::Null,
         connection_error: None,
+        maintenance_pending: profile.mode == "local"
+            && operation.is_none()
+            && profile.root.join(".rustforge-operation.json").is_file(),
     };
     if profile.mode != "panel" && (pid.is_some() || profile.mode == "rcon") {
-        match rcon(&handle, &profile, "serverinfo".into()).await {
-            Ok(text) => match serde_json::from_str::<Value>(&text) {
-                Ok(info) => {
-                    let ticking = profile.mode != "local"
-                        || (startup
-                            .as_ref()
-                            .is_some_and(|ready| ready.load(std::sync::atomic::Ordering::Relaxed))
-                            && info["Framerate"].as_f64().is_some_and(|fps| fps > 0.0));
-                    status.info = info;
-                    if operation.is_none() && ticking {
-                        status.state = "Online".into();
-                    }
+        match crate::state::snapshot(&handle, &profile, "serverinfo").await {
+            Ok(info) if info.is_object() => {
+                let ticking = profile.mode != "local"
+                    || (startup
+                        .as_ref()
+                        .is_some_and(|ready| ready.load(std::sync::atomic::Ordering::Relaxed))
+                        && info["Framerate"].as_f64().is_some_and(|fps| fps > 0.0));
+                status.info = info;
+                if operation.is_none() && ticking {
+                    status.state = "Online".into();
                 }
-                Err(_) => {
-                    status.connection_error =
-                        Some("WebRCON returned invalid server information.".into())
-                }
-            },
+            }
+            Ok(_) => {
+                status.connection_error =
+                    Some("WebRCON returned invalid server information.".into())
+            }
             Err(err) => status.connection_error = Some(err),
         }
     }
@@ -323,8 +328,7 @@ pub(crate) async fn player_list(
     if profile.mode == "panel" {
         return Err("Use the RSM Web player endpoints for this instance.".into());
     }
-    let response = rcon(&handle, &profile, "playerlist".into()).await?;
-    let mut value: Value = serde_json::from_str(&response).map_err(error)?;
+    let mut value = crate::state::snapshot(&handle, &profile, "playerlist").await?;
     let players = value
         .as_array_mut()
         .ok_or("WebRCON returned an unexpected player list.")?;
@@ -348,7 +352,12 @@ pub(crate) async fn server_action(
     countdown: u64,
 ) -> Result<String> {
     let profile = app.workspace.profile(&id)?;
-    let result = server::maintenance(&handle, &profile, &action, countdown).await;
+    let work = server::maintenance(&handle, &profile, &action, countdown);
+    let result = if action == "cancel" {
+        work.await
+    } else {
+        crate::operations::manual(&handle, &profile, &action, work).await
+    };
     let message = match &result {
         Ok(message) | Err(message) => message,
     };
@@ -498,7 +507,7 @@ pub(crate) fn add_schedule(
                 || command.contains(['\r', '\n', '\0'])))
         || !matches!(
             action.as_str(),
-            "command" | "restart" | "wipe" | "wipe-blueprints" | "backup"
+            "command" | "restart" | "wipe" | "wipe-blueprints" | "backup" | "backup-full"
         )
         || (action != "command"
             && profile.mode != "local"
@@ -528,6 +537,7 @@ pub(crate) fn add_schedule(
 #[tauri::command]
 pub(crate) fn remove_schedule(app: State<'_, App>, id: String) -> Result<()> {
     app.workspace.edit(|store| {
+        app.operations.cancel_schedule(&id)?;
         store.jobs.retain(|job| job.id != id);
         Ok(())
     })

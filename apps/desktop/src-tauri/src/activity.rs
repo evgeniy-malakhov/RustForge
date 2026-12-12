@@ -1,4 +1,4 @@
-use crate::state::{rcon, App};
+use crate::state::{snapshot, telemetry, App};
 use rustforge_core::{error, now, Profile, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -24,6 +24,7 @@ struct Chat {
     rows: VecDeque<ChatLine>,
     dirty: bool,
     touched: u64,
+    sequence: u64,
 }
 
 #[derive(Clone, Serialize)]
@@ -67,17 +68,22 @@ impl Activity {
                 .and_then(|file| fs::read(file).ok())
                 .and_then(|bytes| serde_json::from_slice::<VecDeque<ChatLine>>(&bytes).ok())
                 .unwrap_or_default();
+            let cutoff = now().saturating_sub(crate::players::CHAT_TTL);
+            let sequence = rows.back().map_or(0, |row| row.sequence);
+            let dirty = rows.iter().any(|row| row.time < cutoff);
             Chat {
                 rows: rows
                     .into_iter()
                     .rev()
+                    .filter(|row| row.time >= cutoff)
                     .take(2000)
                     .collect::<Vec<_>>()
                     .into_iter()
                     .rev()
                     .collect(),
-                dirty: false,
+                dirty,
                 touched: 0,
+                sequence,
             }
         })
     }
@@ -110,13 +116,13 @@ impl Activity {
             })
             .unwrap_or_default();
         let chat = self.chat_buffer(root, id);
-        let sequence = chat.rows.back().map_or(1, |row| row.sequence + 1);
+        chat.sequence += 1;
         if chat.rows.len() >= 2000 {
             chat.rows.pop_front();
         }
         chat.rows.push_back(ChatLine {
             time: now(),
-            sequence,
+            sequence: chat.sequence,
             channel: channel.chars().take(40).collect(),
             author: author.chars().take(80).collect(),
             message: content.chars().take(2000).collect(),
@@ -136,6 +142,12 @@ pub fn flush(app: &App) {
         return;
     };
     let target = app.data_dir.join("chat");
+    let cutoff = now().saturating_sub(crate::players::CHAT_TTL);
+    for chat in activity.chats.values_mut() {
+        let count = chat.rows.len();
+        chat.rows.retain(|row| row.time >= cutoff);
+        chat.dirty |= count != chat.rows.len();
+    }
     if !activity.chats.values().any(|chat| chat.dirty) || fs::create_dir_all(target).is_err() {
         return;
     }
@@ -145,6 +157,39 @@ pub fn flush(app: &App) {
                 if rustforge_storage::atomic_write(&path, &data).is_ok() {
                     chat.dirty = false;
                 }
+            }
+        }
+    }
+}
+
+fn prune_inactive_chats(app: &App) {
+    let Ok(files) = fs::read_dir(app.data_dir.join("chat")) else {
+        return;
+    };
+    for (path, id) in files.flatten().filter_map(|entry| {
+        let path = entry.path();
+        let id = uuid::Uuid::parse_str(path.file_stem()?.to_str()?).ok()?;
+        (path.extension()?.to_str()? == "json" && entry.file_type().ok()?.is_file())
+            .then_some((path, id.to_string()))
+    }) {
+        let Ok(activity) = app.activity.lock() else {
+            return;
+        };
+        if activity.chats.contains_key(&id) {
+            continue;
+        }
+        let Ok(bytes) = fs::read(&path) else {
+            continue;
+        };
+        let Ok(mut rows) = serde_json::from_slice::<VecDeque<ChatLine>>(&bytes) else {
+            continue;
+        };
+        let count = rows.len();
+        let cutoff = now().saturating_sub(crate::players::CHAT_TTL);
+        rows.retain(|row| row.time >= cutoff);
+        if count != rows.len() {
+            if let Ok(bytes) = serde_json::to_vec(&rows) {
+                let _ = rustforge_storage::atomic_write(&path, &bytes);
             }
         }
     }
@@ -224,8 +269,8 @@ async fn positions(
     cursor: usize,
     at: u64,
 ) -> Result<(usize, Vec<Point>)> {
-    let data = rcon(handle, profile, "playerlist".into()).await?;
-    let players: Vec<Value> = serde_json::from_str(&data).map_err(error)?;
+    let players: Vec<Value> =
+        serde_json::from_value(snapshot(handle, profile, "playerlist").await?).map_err(error)?;
     let mut points = Vec::new();
     for player in players
         .iter()
@@ -237,7 +282,7 @@ async fn positions(
         if !crate::players::valid_steam_id(&id) {
             continue;
         }
-        if let Ok(response) = rcon(handle, profile, format!("printpos {id}")).await {
+        if let Ok(response) = telemetry(handle, profile, format!("printpos {id}")).await {
             if let Some((x, z)) = position(&response) {
                 let name = player["DisplayName"]
                     .as_str()
@@ -262,7 +307,7 @@ async fn positions(
         ("patrolhelicopter", "helicopter"),
         ("bradleyapc", "bradley"),
     ] {
-        let Ok(response) = rcon(handle, profile, format!("entity.find_entity {query}")).await
+        let Ok(response) = telemetry(handle, profile, format!("entity.find_entity {query}")).await
         else {
             continue;
         };
@@ -298,14 +343,10 @@ async fn positions(
 
 async fn capture(handle: AppHandle, profile: Profile, at: u64, cursor: Option<usize>) {
     let app = handle.state::<App>();
-    let snapshot = rcon(&handle, &profile, "serverinfo".into()).await;
+    let info = snapshot(&handle, &profile, "serverinfo").await;
     let sample = if let Some(cursor) = cursor {
-        match snapshot {
-            Ok(info)
-                if serde_json::from_str::<Value>(&info)
-                    .ok()
-                    .is_some_and(|info| info["Framerate"].as_f64().is_none_or(|n| n > 0.0)) =>
-            {
+        match info {
+            Ok(info) if info["Framerate"].as_f64().is_none_or(|n| n > 0.0) => {
                 Some(positions(&handle, &profile, cursor, at).await)
             }
             Err(error) => Some(Err(error)),
@@ -338,6 +379,7 @@ async fn capture(handle: AppHandle, profile: Profile, at: u64, cursor: Option<us
 pub async fn run(handle: AppHandle) {
     let mut interval = tokio::time::interval(Duration::from_secs(12));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut tick = 0u32;
     loop {
         interval.tick().await;
         let app = handle.state::<App>();
@@ -381,6 +423,15 @@ pub async fn run(handle: AppHandle) {
             tauri::async_runtime::spawn(capture(handle.clone(), profile, at, sample));
         }
         let handle = handle.clone();
-        let _ = tauri::async_runtime::spawn_blocking(move || flush(&handle.state::<App>())).await;
+        let prune = tick.is_multiple_of(300);
+        tick = tick.wrapping_add(1);
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            let app = handle.state::<App>();
+            flush(&app);
+            if prune {
+                prune_inactive_chats(&app);
+            }
+        })
+        .await;
     }
 }

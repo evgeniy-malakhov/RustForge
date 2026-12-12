@@ -20,6 +20,8 @@ CREATE INDEX IF NOT EXISTS events_period ON event(instance,kind,at);
 CREATE INDEX IF NOT EXISTS player_events ON event(instance,steam,at);
 CREATE INDEX IF NOT EXISTS opponent_events ON event(instance,other,at);
 CREATE TABLE IF NOT EXISTS cursor(instance TEXT PRIMARY KEY,cursor INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS telemetry_gap(instance TEXT PRIMARY KEY,through INTEGER NOT NULL,detected INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS chat_retention ON event(at) WHERE kind='chat';
 CREATE TABLE IF NOT EXISTS sanction (
  id INTEGER PRIMARY KEY, instance TEXT NOT NULL, steam TEXT NOT NULL, kind TEXT NOT NULL,
  at INTEGER NOT NULL, expires INTEGER, ended INTEGER, actor TEXT NOT NULL, reason TEXT NOT NULL

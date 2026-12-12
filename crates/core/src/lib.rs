@@ -7,7 +7,7 @@ pub fn error(err: impl std::fmt::Display) -> String {
     err.to_string()
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
     pub id: String,

@@ -3,6 +3,7 @@
 mod activity;
 mod branches;
 mod commands;
+mod operations;
 mod players;
 mod plugin_manager;
 mod remote;
@@ -77,6 +78,8 @@ fn main() {
             save_note,
             add_schedule,
             remove_schedule,
+            operations::operation_history,
+            operations::decide_operation,
             open_console,
             open_server_window,
             activity::chat_lines,
@@ -85,7 +88,10 @@ fn main() {
             world::open_fight_map,
             world::render_world,
             world::world_backups,
-            world::restore_world
+            world::restore_world,
+            world::verify_world_backup,
+            world::interrupted_maintenance,
+            world::recover_maintenance,
         ])
         .build(tauri::generate_context!())
         .expect("Could not initialize RustForge");

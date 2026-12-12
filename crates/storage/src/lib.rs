@@ -1,4 +1,5 @@
 pub mod files;
+pub mod maintenance;
 
 use rustforge_core::{error, Profile, Result};
 use rustforge_scheduler::Schedule;

@@ -4,7 +4,7 @@ mod store;
 
 use crate::{
     server,
-    state::{logger, rcon, App},
+    state::{logger, App},
 };
 use rustforge_core::{error, now, Profile, Result};
 use rustforge_storage::{atomic_write, credential, files, secret};
@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use std::{fs, net::IpAddr, time::Duration};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-pub(crate) use store::{open, player_id, steam as valid_steam_id};
+pub(crate) use store::{open, player_id, steam as valid_steam_id, CHAT_TTL};
 
 const SCRIPT: &[u8] = include_bytes!("RustForgePlayers.cs");
 
@@ -24,6 +24,7 @@ pub(crate) struct Telemetry {
     running: bool,
     steam_configured: bool,
     ip_configured: bool,
+    gap_detected: Option<i64>,
 }
 
 fn script_path(profile: &Profile) -> Result<&'static str> {
@@ -40,6 +41,9 @@ pub(crate) fn install_script(profile: &Profile, replace: bool) -> Result<()> {
         return Ok(());
     }
     fs::create_dir_all(path.parent().ok_or("Missing plugin directory.")?).map_err(error)?;
+    if replace {
+        crate::plugin_manager::save_previous(profile, "RustForgePlayers", &path)?;
+    }
     atomic_write(&path, SCRIPT)
 }
 
@@ -56,6 +60,7 @@ pub(crate) fn player_telemetry_state(app: State<'_, App>, id: String) -> Result<
         running,
         steam_configured: secret(&id, "players-steam")?.is_some(),
         ip_configured: secret(&id, "players-ipinfo")?.is_some(),
+        gap_detected: store::gap(&*app.players.lock().map_err(error)?, &id)?,
     })
 }
 
@@ -71,27 +76,23 @@ pub(crate) async fn enable_player_telemetry(handle: AppHandle, id: String) -> Re
         {
             return Err("Finish installing the server and framework first.".into());
         }
+        let from = app.runtime.lock().map_err(error)?.sequence;
         let instance = profile.clone();
         tauri::async_runtime::spawn_blocking(move || install_script(&instance, true))
             .await
             .map_err(error)??;
-        if app.runtime.lock().map_err(error)?.pid(&id)?.is_some() {
-            let prefix = if profile.framework == "carbon" {
-                "c"
-            } else {
-                "oxide"
-            };
-            let response = rcon(
-                &handle,
-                &profile,
-                format!("{prefix}.reload RustForgePlayers"),
-            )
-            .await?;
-            logger(&handle, &id)("plugin", &format!("RustForgePlayers · {response}"));
-            Ok("Telemetry installed. Check the console for the framework loading result.".into())
+        let change =
+            crate::plugin_manager::apply(&handle, &profile, "RustForgePlayers", from).await?;
+        crate::plugin_manager::activation(&profile, "RustForgePlayers", change.state)?;
+        logger(&handle, &id)(
+            "plugin",
+            &format!("RustForgePlayers · {} · {}", change.state, change.detail),
+        );
+        Ok(if change.detail.is_empty() {
+            change.state.into()
         } else {
-            Ok("Telemetry installed for the next server start.".into())
-        }
+            format!("{} · {}", change.state, change.detail)
+        })
     }
     .await;
     server::finished(&app, &id);
@@ -392,6 +393,14 @@ pub(crate) async fn run(handle: AppHandle) {
         timer.tick().await;
         let roster_due = tick.is_multiple_of(4);
         let bans_due = tick.is_multiple_of(16);
+        if tick != 0 && tick.is_multiple_of(1800) {
+            let handle = handle.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                if let Ok(db) = handle.state::<App>().players.lock() {
+                    let _ = store::prune(&db);
+                }
+            });
+        }
         tick = tick.wrapping_add(1);
         let app = handle.state::<App>();
         let Ok(workspace) = app.workspace.snapshot() else {
@@ -432,16 +441,16 @@ async fn collect(handle: &AppHandle, profile: &Profile, roster_due: bool, bans_d
     let app = handle.state::<App>();
     collect_events(handle, profile).await;
     if roster_due {
-        if let Ok(reply) = rcon(handle, profile, "playerlist".into()).await {
-            if let Ok(list) = serde_json::from_str::<Vec<Value>>(&reply) {
-                let _ = remember(&app, &profile.id, &list);
+        if let Ok(value) = crate::state::snapshot(handle, profile, "playerlist").await {
+            if let Some(list) = value.as_array() {
+                let _ = remember(&app, &profile.id, list);
             }
         }
     }
     if !bans_due {
         return;
     }
-    let Ok(reply) = rcon(handle, profile, "bans".into()).await else {
+    let Ok(reply) = crate::state::telemetry(handle, profile, "bans".into()).await else {
         return;
     };
     let Ok(rows) = serde_json::from_str::<Vec<Value>>(&reply) else {
@@ -468,19 +477,28 @@ async fn collect_events(handle: &AppHandle, profile: &Profile) {
         .ok()
         .and_then(|db| store::cursor(&db, &profile.id).ok())
         .unwrap_or_default();
-    let Ok(reply) = rcon(handle, profile, format!("rustforge.players {last}")).await else {
+    let Ok(reply) =
+        crate::state::telemetry(handle, profile, format!("rustforge.players {last} meta")).await
+    else {
         return;
     };
-    let Ok(rows) = serde_json::from_str::<Vec<Value>>(&reply) else {
+    let Ok(packet) = serde_json::from_str::<Value>(&reply) else {
         return;
     };
-    if rows.is_empty() {
+    let Some(rows) = packet.as_array().or_else(|| packet["events"].as_array()) else {
+        return;
+    };
+    let dropped = packet["droppedThrough"].as_i64().unwrap_or_default();
+    if rows.is_empty() && dropped <= last {
         return;
     }
     let stored = app
         .players
         .lock()
-        .is_ok_and(|mut db| store::ingest(&mut db, &profile.id, &rows).is_ok());
+        .is_ok_and(|mut db| store::ingest(&mut db, &profile.id, rows, dropped).is_ok());
+    if stored && dropped > last {
+        logger(handle, &profile.id)("player", "Player telemetry history has a gap.");
+    }
     if stored && rows.iter().any(|row| row["kind"] == "fight") {
         let _ = handle.emit("game-activity", &profile.id);
     }

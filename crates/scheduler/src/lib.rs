@@ -16,17 +16,12 @@ pub struct Schedule {
     pub countdown: u64,
 }
 
-pub fn claim_due(jobs: &mut [Schedule], now: u64) -> Vec<Schedule> {
-    jobs.iter_mut()
-        .filter(|job| job.next_at != 0 && job.next_at <= now)
-        .map(|job| {
-            job.next_at = if job.minutes == 0 {
-                0
-            } else {
-                now.saturating_add(job.minutes.saturating_mul(60))
-            };
-            job.last_result = "Dispatched".into();
-            job.clone()
-        })
-        .collect()
+pub fn next_occurrence(job: &Schedule, now: u64) -> u64 {
+    if job.minutes == 0 {
+        return 0;
+    }
+    let period = job.minutes.saturating_mul(60);
+    let elapsed = now.saturating_sub(job.next_at) / period;
+    job.next_at
+        .saturating_add(elapsed.saturating_add(1).saturating_mul(period))
 }

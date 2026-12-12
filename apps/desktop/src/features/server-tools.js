@@ -7,7 +7,7 @@ const mapLayers = [
   ['player', 'Players', '#57e2c2'], ['cargo', 'Cargo', '#5fb7ff'],
   ['helicopter', 'Helicopters', '#f6a45d'], ['bradley', 'Bradley', '#ef7d92'],
 ];
-const readableActions = { restart: 'Restart', wipe: 'Map wipe', 'wipe-blueprints': 'Map and blueprint wipe', backup: 'Backup', command: 'WebRCON command' };
+const readableActions = { restart: 'Restart', wipe: 'Map wipe', 'wipe-blueprints': 'Map and blueprint wipe', backup: 'World snapshot', 'backup-full':'Full server data backup', command: 'WebRCON command' };
 const ctl = (label, action, image, className = '', extra = '') => button(label, action, image, className, extra);
 
 export function toolPage(page, profile, detached) {
@@ -45,13 +45,17 @@ export function toolPage(page, profile, detached) {
     `<div data-server-tool="maintenance">${card('Plan a server operation', local || ssh ? scheduleForm(local) :
       empty('timer', 'Remote lifecycle control', 'Configure an SSH host and systemd service to schedule remote restarts.'), '', 'timer')}
     ${card('Upcoming operations', '<div class="schedule-rows"></div>', '', 'list')}
+    ${card('Operation history', '<div class="operation-rows"></div>', '', 'activity')}
     ${local ? card('World files', `<div class="card-pad stack"><div class="tool-row">
-      ${ctl('Create backup', 'server', 'archive', '', 'data-op="backup"')}
+      ${ctl('World snapshot', 'server', 'archive', '', 'data-op="backup"')}
+      ${ctl('Full server data backup', 'server', 'archive', '', 'data-op="backup-full"')}
       ${ctl('Wipe map now', 'server', 'map', 'danger', 'data-op="wipe"')}
       ${ctl('Wipe map and blueprints', 'server', 'trash-2', 'danger', 'data-op="wipe-blueprints"')}
-      </div><p class="muted">${esc(t('Immediate wipes and restores require a stopped server. Wipes create a backup before moving files.'))}</p>
+      </div><p class="muted">${esc(t('Backups briefly stop a running server and restart it afterwards. RustForge keeps 10 verified backups of each type. Wipes and restores require a stopped server.'))}</p>
+      <div class="notice error" data-recovery hidden></div>
       <div class="restore-controls">${select('backup-archive', 'World backup', [], '')}
-      <button class="button" type="button" data-tool-command="restore" disabled>${icon('rotate-cw')}${esc(t('Restore world'))}</button></div>
+      <button class="button" type="button" data-tool-command="verify" disabled>${icon('shield-check')}${esc(t('Verify archive'))}</button>
+      <button class="button" type="button" data-tool-command="restore" disabled>${icon('rotate-cw')}${esc(t('Restore backup'))}</button></div>
       </div>`, '', 'archive') : ''}
     <div class="tool-message maintenance-status" role="status"></div></div>`;
 }
@@ -59,7 +63,7 @@ export function toolPage(page, profile, detached) {
 function scheduleForm(local) {
   const start = new Date(Date.now() + 60 * 60 * 1000);
   const localStart = new Date(start.getTime() - start.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-  const actions = local ? ['restart', 'wipe', 'wipe-blueprints', 'backup'] : ['restart'];
+  const actions = local ? ['restart', 'wipe', 'wipe-blueprints', 'backup', 'backup-full'] : ['restart'];
   return `<form class="card-pad stack" data-tool-form="maintenance">
     <div class="preference-fields">
       ${select('operation', 'Action', actions.map(key => [key, readableActions[key]]), 'restart')}
@@ -143,10 +147,15 @@ function mountMaintenance(host, profile, ask, on, poll, signal, confirmAction, n
   const archives = host.querySelector('[name="backup-archive"]');
   const restore = host.querySelector('[data-tool-command="restore"]');
   const jobs = host.querySelector('.schedule-rows');
-  let revision = '', backupRevision = '';
+  const history = host.querySelector('.operation-rows');
+  const recovery = host.querySelector('[data-recovery]');
+  const verify = host.querySelector('[data-tool-command="verify"]');
+  let revision = '', backupRevision = '', historyRevision = '', pendingRevision = '', canRestore=false;
+  const backupButtons=()=>{if(restore) restore.disabled=!archives.value||!canRestore;if(verify)verify.disabled=!archives.value;};
   async function refresh() {
     try {
-      const [state, backups, status] = await Promise.all([ask('workspace'), archives ? ask('world_backups') : [], archives ? ask('server_status') : null]);
+      const [state, backups, status, runs, pending] = await Promise.all([ask('workspace'), archives ? ask('world_backups') : [], archives ? ask('server_status') : null,
+        ask('operation_history'), recovery ? ask('interrupted_maintenance') : null]);
       if (signal.aborted) return;
       const plan = state.jobs.filter(item => item.profileId === profile.id);
       const nextRevision = JSON.stringify(plan);
@@ -157,13 +166,32 @@ function mountMaintenance(host, profile, ask, on, poll, signal, confirmAction, n
           esc(t(item.lastResult) || '—'), `<button type="button" class="button quiet" data-remove-job="${esc(item.id)}">${esc(t('Remove'))}</button>`,
         ])) : empty('timer', 'No scheduled operations', 'Choose an operation and when it should run.');
       }
-      if (archives && backupRevision !== backups.join('\n')) {
-        backupRevision = backups.join('\n');
-        const value = archives.value;
-        archives.replaceChildren(...backups.map(name => new Option(name, name)));
-        if (backups.includes(value)) archives.value = value;
+      const historyVersion=JSON.stringify(runs);
+      if(historyRevision!==historyVersion){
+        historyRevision=historyVersion;
+        history.innerHTML=runs.length ? table(['Time','Action','Status','Result',''],runs.map(run=>[
+          esc(date(run.startedAt||run.dueAt)),esc(t(readableActions[run.title]||run.title)),badge(run.status,run.status==='Completed'?'green':run.status==='Approval required'?'amber':''),esc(t(run.detail)||'—'),
+          run.status==='Approval required' ? `<div class="actions"><button type="button" class="button" data-approve-run="${esc(run.id)}">${esc(t('Approve wipe'))}</button><button type="button" class="button quiet" data-cancel-run="${esc(run.id)}">${esc(t('Cancel'))}</button></div>` : '',
+        ])) : empty('archive','No operation runs','Manual and scheduled operations appear here.');
       }
-      if (restore) restore.disabled = !archives.value || status?.state !== 'Stopped';
+      const interrupted = status?.state === 'Stopped' ? pending : null;
+      const pendingVersion=JSON.stringify(interrupted);
+      if(recovery&&pendingRevision!==pendingVersion){
+        pendingRevision=pendingVersion;
+        recovery.hidden=!interrupted;
+        recovery.innerHTML=interrupted ? `<strong>${esc(t('Interrupted maintenance'))}</strong><p>${esc(t('{action} · Steps completed: {count}',{action:t(pending.action),count:pending.cursor}))}</p>
+          <div class="actions"><button type="button" class="button" data-maintenance-recovery="continue">${esc(t(pending.rollingBack?'Continue rollback':'Continue'))}</button>
+          ${pending.rollingBack?'':`<button type="button" class="button danger" data-maintenance-recovery="rollback">${esc(t('Roll back'))}</button>`}</div>` : '';
+      }
+      if (archives && backupRevision !== JSON.stringify(backups)) {
+        backupRevision = JSON.stringify(backups);
+        const value = archives.value;
+        const scopeNames={full:'Full server data backup',world:'World snapshot',legacy:'Legacy world snapshot'};
+        archives.replaceChildren(...backups.map(item => new Option(`${t(scopeNames[item.scope])} · ${item.name}`,item.name)));
+        if (backups.some(item=>item.name===value)) archives.value = value;
+      }
+      canRestore=status?.state==='Stopped'&&!pending;
+      backupButtons();
     } catch (error) { if (!signal.aborted) report.textContent = t(String(error)); }
   }
   on(form, 'submit', async event => {
@@ -188,6 +216,25 @@ function mountMaintenance(host, profile, ask, on, poll, signal, confirmAction, n
   on(host, 'click', event => {
     const remove = event.target.closest('[data-remove-job]');
     if (remove) callForRemoval(remove.dataset.removeJob);
+    const approve=event.target.closest('[data-approve-run]');
+    const cancel=event.target.closest('[data-cancel-run]');
+    if(approve) confirmAction('Approve wipe','The queued wipe will run once after this confirmation.','Approve wipe',()=>decide(approve.dataset.approveRun,true));
+    if(cancel) decide(cancel.dataset.cancelRun,false);
+    const resume=event.target.closest('[data-maintenance-recovery]');
+    if(resume){
+      const rollback=resume.dataset.maintenanceRecovery==='rollback';
+      confirmAction('Interrupted maintenance','RustForge will reconcile completed file moves using the saved plan.',rollback?'Roll back':'Continue',async()=>{
+        notify(await ask('recover_maintenance',{rollback})); await refresh();
+      });
+    }
+  });
+  async function decide(run,approve){try{await ask('decide_operation',{run,approve});await refresh();}catch(error){report.textContent=t(String(error));}}
+  on(archives,'change',backupButtons);
+  on(verify,'click',async()=>{
+    verify.disabled=true;
+    try{report.textContent=t(await ask('verify_world_backup',{archive:archives.value}));}
+    catch(error){report.textContent=t(String(error));}
+    finally{backupButtons();}
   });
   async function callForRemoval(jobId) {
     try { await ask('remove_schedule', { id: jobId }); await refresh(); }
@@ -196,7 +243,7 @@ function mountMaintenance(host, profile, ask, on, poll, signal, confirmAction, n
   on(restore, 'click', () => {
     const archive = archives.value;
     if (!archive) return;
-    confirmAction('Restore world', 'Restore the selected world backup? RustForge will back up the current world before replacing it.', 'Restore world', async () => {
+    confirmAction('Restore backup', 'Restore the data included in the selected archive? RustForge saves a verified backup before replacing existing data.', 'Restore backup', async () => {
       const message = await ask('restore_world', { archive });
       notify(message);
       await refresh();
@@ -219,6 +266,7 @@ function mountMap(host, ask, on, poll, signal, notify) {
   heat.width = heat.height = 224;
   const layers = new Set([...mapLayers.map(([key]) => key), 'heat', 'grid']);
   let image, mapSize, selectedMap, maps = [], mapRevision = 0, view = { zoom: 1, x: 0, y: 0 };
+  let renderedAt = 0;
   let activity = { live: [], history: [], sampled: 0 }, drag, frame = 0, heatDirty = true, requested = '';
   let next = { width: viewport.clientWidth, height: viewport.clientHeight };
   const mapBox = () => {
@@ -359,7 +407,7 @@ function mountMap(host, ask, on, poll, signal, notify) {
     request();
   });
   resize.observe(viewport);
-  async function choose(name) {
+  async function choose(name, keepView = false) {
     selectedMap = maps.find(item => item.name === name);
     if (!selectedMap) return;
     requested = name;
@@ -375,8 +423,9 @@ function mountMap(host, ask, on, poll, signal, notify) {
       const bitmap = await createImageBitmap(new Blob([bytes.subarray(4)], { type: 'image/png' }));
       if (signal.aborted || generation !== mapRevision) { bitmap.close(); return; }
       image?.close();
-      image = bitmap; mapSize = worldSize; placeholder.hidden = true;
-      view = { zoom: 1, x: 0, y: 0 }; heatDirty = true;
+      image = bitmap; mapSize = worldSize; placeholder.hidden = true; renderedAt=Date.now();
+      if (!keepView) view = { zoom: 1, x: 0, y: 0 };
+      heatDirty = true;
       refreshStatus(); request();
     } catch (error) {
       if (signal.aborted || generation !== mapRevision) return;
@@ -440,6 +489,8 @@ function mountMap(host, ask, on, poll, signal, notify) {
         placeholder.innerHTML = empty('map', 'No map file yet', 'Start a local server to generate its world, or set a remote HTTPS map URL.');
       } else if (selection.name !== requested) {
         await choose(selection.name);
+      } else if (selection.name==='remote' && Date.now()-renderedAt>600000) {
+        await choose(selection.name,true);
       }
       if (signal.aborted || !selectedMap?.current) { refreshStatus(); return; }
       const samples = await ask('world_activity', { after: activity.sampled || 0 });

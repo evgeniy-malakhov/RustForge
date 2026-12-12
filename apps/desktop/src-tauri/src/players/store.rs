@@ -4,14 +4,57 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::Path;
 
+pub const CHAT_TTL: u64 = 14 * 86_400;
+const IP_TTL: u64 = 30 * 86_400;
+
 pub fn open(path: &Path) -> Result<Connection> {
     let db = Connection::open(path).map_err(error)?;
     db.execute_batch(include_str!("schema.sql"))
         .map_err(error)?;
+    let stamps: i64 = db
+        .query_row(
+            "SELECT count(*) FROM pragma_table_info('player') WHERE name='ip_seen'",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(error)?;
+    if stamps == 0 {
+        db.execute_batch(
+            "ALTER TABLE player ADD COLUMN ip_seen INTEGER NOT NULL DEFAULT 0;
+        UPDATE player SET ip_seen=last_seen WHERE ip<>'';",
+        )
+        .map_err(error)?;
+    }
     db.execute_batch("UPDATE session SET ended=max(started,coalesce((SELECT last_seen FROM player
         WHERE player.instance=session.instance AND player.steam=session.steam),started)) WHERE ended IS NULL;
         UPDATE player SET phase='offline' WHERE phase<>'offline';").map_err(error)?;
+    prune(&db)?;
     Ok(db)
+}
+
+pub fn prune(db: &Connection) -> Result<()> {
+    let at = now();
+    db.execute(
+        "UPDATE player SET ip='',ip_seen=0 WHERE ip<>'' AND ip_seen<?1",
+        [at.saturating_sub(IP_TTL) as i64],
+    )
+    .map_err(error)?;
+    db.execute(
+        "DELETE FROM event WHERE kind='chat' AND at<?1",
+        [at.saturating_sub(CHAT_TTL) as i64],
+    )
+    .map_err(error)?;
+    Ok(())
+}
+
+pub fn gap(db: &Connection, instance: &str) -> Result<Option<i64>> {
+    db.query_row(
+        "SELECT detected FROM telemetry_gap WHERE instance=?1",
+        [instance],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(error)
 }
 
 pub fn stale(db: &mut Connection, instance: &str, now: i64) -> Result<()> {
@@ -68,10 +111,10 @@ pub fn sync_online(db: &mut Connection, instance: &str, rows: &[Value]) -> Resul
             .unwrap_or_default()
             .clamp(0, at);
         tx.execute(
-            "INSERT INTO player(instance,steam,name,ip,first_seen,last_seen,ping,phase)
-             VALUES (?1,?2,?3,?4,?5,?5,?6,'online')
+            "INSERT INTO player(instance,steam,name,ip,ip_seen,first_seen,last_seen,ping,phase)
+             VALUES (?1,?2,?3,?4,CASE WHEN ?4<>'' THEN ?5 ELSE 0 END,?5,?5,?6,'online')
              ON CONFLICT(instance,steam) DO UPDATE SET
-             name=coalesce(nullif(excluded.name,''),name), ip=coalesce(nullif(excluded.ip,''),ip),
+             name=coalesce(nullif(excluded.name,''),name), ip=coalesce(nullif(excluded.ip,''),ip), ip_seen=max(ip_seen,excluded.ip_seen),
              last_seen=excluded.last_seen, ping=excluded.ping, phase='online'",
             params![instance, id, name, ip, at, ping],
         )
@@ -176,6 +219,9 @@ pub fn native_bans(db: &mut Connection, instance: &str, rows: &[Value]) -> Resul
 pub fn event(db: &Connection, instance: &str, value: &Value) -> Result<()> {
     let kind = value["kind"].as_str().unwrap_or_default();
     let at = value["at"].as_i64().unwrap_or_else(|| now() as i64);
+    if kind == "chat" && at < now().saturating_sub(CHAT_TTL) as i64 {
+        return Ok(());
+    }
     let who = value["steam"].as_str().filter(|s| steam(s)).unwrap_or("");
     let other = value["other"].as_str().filter(|s| steam(s)).unwrap_or("");
     if !who.is_empty() {
@@ -191,7 +237,8 @@ pub fn event(db: &Connection, instance: &str, value: &Value) -> Result<()> {
             "UPDATE player SET phase=CASE WHEN last_seen<=?4 THEN ?3 ELSE phase END,
             last_seen=max(last_seen,?4),first_seen=min(first_seen,?4),
             name=CASE WHEN last_seen<=?4 OR name='' THEN coalesce(nullif(?5,''),name) ELSE name END,
-            ip=CASE WHEN last_seen<=?4 OR ip='' THEN coalesce(nullif(?6,''),ip) ELSE ip END,
+            ip=CASE WHEN ip_seen<=?4 THEN coalesce(nullif(?6,''),ip) ELSE ip END,
+            ip_seen=CASE WHEN ?6<>'' THEN max(ip_seen,?4) ELSE ip_seen END,
             system=coalesce(nullif(?7,''),system) WHERE instance=?1 AND steam=?2",
             params![
                 instance,
@@ -199,7 +246,10 @@ pub fn event(db: &Connection, instance: &str, value: &Value) -> Result<()> {
                 kind,
                 at,
                 value["name"].as_str(),
-                value["ip"].as_str(),
+                value["ip"]
+                    .as_str()
+                    .filter(|_| at >= now().saturating_sub(IP_TTL) as i64)
+                    .unwrap_or_default(),
                 value["system"].as_str()
             ],
         )
@@ -260,9 +310,19 @@ pub fn event(db: &Connection, instance: &str, value: &Value) -> Result<()> {
     Ok(())
 }
 
-pub fn ingest(db: &mut Connection, instance: &str, rows: &[Value]) -> Result<()> {
+pub fn ingest(
+    db: &mut Connection,
+    instance: &str,
+    rows: &[Value],
+    dropped_through: i64,
+) -> Result<()> {
     let tx = db.transaction().map_err(error)?;
     let mut last = cursor(&tx, instance)?;
+    if dropped_through > last {
+        tx.execute("INSERT INTO telemetry_gap VALUES(?1,?2,?3) ON CONFLICT(instance) DO UPDATE SET through=excluded.through,detected=excluded.detected",
+            params![instance,dropped_through,now() as i64]).map_err(error)?;
+        last = dropped_through;
+    }
     for row in rows.iter().take(256) {
         let Some(next) = row["seq"].as_i64().filter(|seq| *seq > last) else {
             continue;

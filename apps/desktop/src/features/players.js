@@ -274,7 +274,7 @@ export function mountPlayerWorkspace(host, profile, call, options, signal) {
   async function telemetry() {
     const state = await ask('player_telemetry_state');
     if (!signal.aborted) host.querySelector('[data-telemetry-status]').textContent =
-      [state.installed ? t('Telemetry installed') : '', state.steamConfigured ? 'Steam' : '', state.ipConfigured ? 'IPinfo' : ''].filter(Boolean).join(' · ');
+      [state.installed ? t('Telemetry installed') : '', state.gapDetected ? t('Player telemetry history has a gap.') : '', state.steamConfigured ? 'Steam' : '', state.ipConfigured ? 'IPinfo' : ''].filter(Boolean).join(' · ');
   }
   host.addEventListener('click', async event => {
     const item = event.target.closest('[data-player-command]');

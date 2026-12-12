@@ -52,6 +52,8 @@ export function pluginCard({ current, release, title, publisher, actions }) {
       ${release?.description ? `<p>${esc(release.description)}</p>` : ''}
       ${versions.length ? `<dl>${versions.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>` : ''}</div>
     <div class="plugin-tile-footer"><div class="plugin-tile-state">${state && badge(state,tone)}
-      ${current && !current.enabled ? badge('Disabled','neutral') : ''}</div>
+      ${current && !current.enabled ? badge('Disabled','neutral') : ''}
+      ${current?.activation ? badge(current.activation,current.activation==='Plugin applied'?'green':'amber') : ''}</div>
+      ${current?.loaded != null ? badge(current.loaded?'Loaded on server':'Not loaded on server',current.loaded?'green':'amber') : ''}
       <div class="actions plugin-tile-actions">${actions}</div></div></article>`;
 }

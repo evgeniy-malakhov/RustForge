@@ -1,10 +1,9 @@
 use crate::{
-    server,
+    operations, server,
     state::{logger, rcon, App},
 };
 use rustforge_core::{now, Profile};
-use rustforge_scheduler::Schedule;
-use std::{collections::HashMap, time::Duration};
+use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
 pub async fn run(handle: AppHandle) {
@@ -22,65 +21,45 @@ pub async fn run(handle: AppHandle) {
         }) {
             recover(&handle, profile, at);
         }
-        if !snapshot
+        if snapshot
             .jobs
             .iter()
             .any(|job| job.next_at != 0 && job.next_at <= at)
         {
-            continue;
+            let result = app.workspace.edit(|store| {
+                for job in store
+                    .jobs
+                    .iter_mut()
+                    .filter(|job| job.next_at != 0 && job.next_at <= at)
+                {
+                    app.operations.enqueue(job)?;
+                    job.next_at = rustforge_scheduler::next_occurrence(job, at);
+                }
+                Ok(())
+            });
+            if let Err(err) = result {
+                for profile in &snapshot.profiles {
+                    logger(&handle, &profile.id)("schedule", &err);
+                }
+            }
         }
-        let Ok(due) = app
-            .workspace
-            .edit(|store| Ok(rustforge_scheduler::claim_due(&mut store.jobs, at)))
-        else {
-            continue;
-        };
-        let mut grouped = HashMap::<String, Vec<Schedule>>::new();
-        for job in due {
-            grouped.entry(job.profile_id.clone()).or_default().push(job);
-        }
-        for jobs in grouped.into_values() {
-            tauri::async_runtime::spawn(run_jobs(handle.clone(), jobs));
+        if let Ok(instances) = app.operations.queued_instances() {
+            for id in instances {
+                let handle = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(err) = operations::run_queue(handle.clone(), id.clone()).await {
+                        logger(&handle, &id)("schedule", &err);
+                    }
+                });
+            }
         }
     }
 }
-
-async fn run_jobs(handle: AppHandle, jobs: Vec<Schedule>) {
-    let app = handle.state::<App>();
-    for job in jobs {
-        let Ok(profile) = app.workspace.profile(&job.profile_id) else {
-            continue;
-        };
-        let result = match job.action.as_str() {
-            "restart" | "backup" => {
-                server::maintenance(&handle, &profile, &job.action, job.countdown).await
-            }
-            "wipe" | "wipe-blueprints" => {
-                server::scheduled_wipe(
-                    &handle,
-                    &profile,
-                    job.action == "wipe-blueprints",
-                    job.countdown,
-                )
-                .await
-            }
-            _ => rcon(&handle, &profile, job.command)
-                .await
-                .map(|_| "Command completed".into()),
-        };
-        let outcome = result.unwrap_or_else(|err| format!("Failed: {err}"));
-        logger(&handle, &profile.id)("schedule", &format!("{} · {outcome}", job.title));
-        let _ = app.workspace.edit(|store| {
-            if let Some(saved) = store.jobs.iter_mut().find(|saved| saved.id == job.id) {
-                saved.last_result = outcome;
-            }
-            Ok(())
-        });
-    }
-}
-
 fn recover(handle: &AppHandle, profile: &Profile, at: u64) {
     let app = handle.state::<App>();
+    if !matches!(rustforge_storage::maintenance::pending(profile), Ok(None)) {
+        return;
+    }
     let stopped = app.runtime.lock().ok().is_some_and(|mut runtime| {
         !runtime.operations.contains_key(&profile.id)
             && matches!(runtime.pid(&profile.id), Ok(None))
@@ -109,31 +88,32 @@ fn recover(handle: &AppHandle, profile: &Profile, at: u64) {
         logger(handle, &profile.id)("recovery", "Automatic recovery paused after three attempts. Inspect the history before starting again.");
         return;
     }
-    if server::reserve(&app, profile, "Recovering", true, None).is_err() {
-        return;
-    }
     let profile = profile.clone();
     let handle = handle.clone();
     tauri::async_runtime::spawn(async move {
-        let app = handle.state::<App>();
-        let reachable =
-            !cfg!(windows) && rcon(&handle, &profile, "serverinfo".into()).await.is_ok();
-        if reachable {
-            let _ = server::set_intent(&app, &profile, false);
-            logger(&handle, &profile.id)(
-                "recovery",
-                "An existing WebRCON service answered. Automatic start was skipped.",
-            );
-        } else {
-            let outcome = server::start(&handle, &profile);
-            let message = match outcome {
-                Ok(()) => {
+        let result = operations::automatic(&handle, &profile, "Automatic recovery", async {
+            let app = handle.state::<App>();
+            server::reserve(&app, &profile, "Recovering", true, None)?;
+            let reachable =
+                !cfg!(windows) && rcon(&handle, &profile, "serverinfo".into()).await.is_ok();
+            let outcome = if reachable {
+                let _ = server::set_intent(&app, &profile, false);
+                Ok("An existing WebRCON service answered. Automatic start was skipped.".into())
+            } else {
+                server::start(&handle, &profile).map(|_| {
                     format!("Automatic recovery started this instance (attempt {attempt}/3).")
-                }
-                Err(err) => format!("Automatic recovery attempt {attempt}/3 failed: {err}"),
+                })
             };
+            server::finished(&app, &profile.id);
+            outcome
+        })
+        .await;
+        if let Ok(Some(message)) | Err(message) = result {
             logger(&handle, &profile.id)("recovery", &message);
+        } else if let Ok(mut attempts) = handle.state::<App>().recovery.lock() {
+            if let Some(entry) = attempts.get_mut(&profile.id).filter(|entry| entry.0 == at) {
+                entry.1 = entry.1.saturating_sub(1);
+            }
         }
-        server::finished(&app, &profile.id);
     });
 }

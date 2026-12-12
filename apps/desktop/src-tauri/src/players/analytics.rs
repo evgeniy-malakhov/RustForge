@@ -56,6 +56,7 @@ struct PlayerUsage {
 pub(crate) struct Snapshot {
     sampled_at: i64,
     earliest_session: Option<i64>,
+    gap_detected: Option<i64>,
     visits: u32,
     unique_players: usize,
     returning_players: usize,
@@ -93,6 +94,7 @@ fn read(db: &Connection, id: &str, boundaries: &[i64], sampled_at: i64) -> Resul
     let from = boundaries[0];
     let to = sampled_at.min(boundaries[boundaries.len() - 1]);
     let tx = db.unchecked_transaction().map_err(error)?;
+    let gap_detected = super::store::gap(&tx, id)?;
     let earliest_session = tx
         .query_row(
             "SELECT min(started) FROM session WHERE instance=?1",
@@ -189,6 +191,7 @@ fn read(db: &Connection, id: &str, boundaries: &[i64], sampled_at: i64) -> Resul
     Ok(Snapshot {
         sampled_at,
         earliest_session,
+        gap_detected,
         visits,
         unique_players,
         returning_players,

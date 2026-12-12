@@ -1,5 +1,5 @@
 import { t, languageTag } from '../i18n/messages.js';
-import { card, date, empty, esc, icon, select, table, title } from '../ui.js';
+import { card, date, esc, icon, select, table, title } from '../ui.js';
 import './analytics.css';
 
 const periods = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days']];
@@ -11,6 +11,7 @@ const fullDay = value => new Intl.DateTimeFormat(languageTag(), { dateStyle:'lon
 const duration = seconds => seconds == null ? '—' : seconds >= 3600 ?
   t('{count} h', {count:formatNumber(seconds/3600)}) : t('{count} min', {count:formatNumber(seconds/60)});
 const metricValue = (key,value) => key === 'playSeconds' ? duration(value) : formatNumber(value);
+const noActivity = () => `<p class="muted">${esc(t('No activity yet'))}</p>`;
 
 function boundaries(days) {
   const today = new Date();
@@ -24,51 +25,57 @@ export function analyticsPage(profile, period) {
     `<section data-analytics class="analytics-workspace stack">
       <div class="analytics-controls"><div><strong>${esc(profile.name)}</strong><p class="muted" data-analytics-snapshot></p></div>
         ${select('analytics-period','Period',periods,period)}</div>
+      <div data-analytics-quality hidden></div>
       <div class="stack" data-analytics-results aria-busy="true">
-        ${empty('activity','Loading analytics…','Reading this instance’s recorded player sessions.')}</div>
+        <div data-widget="summary">${summary(null)}</div><div data-widget="trend">${trendCard()}</div>
+        <div class="analytics-secondary"><div data-widget="histogram">${histogram(null)}</div>
+        <div data-widget="players">${playerTable(null)}</div></div></div>
+      <p class="muted analytics-note">${esc(t('Times use your local time zone. Averages use completed sessions that started in the selected period.'))}</p>
     </section>`;
 }
 
 function summary(data) {
-  const returning = data.uniquePlayers ? t('{count} returning', {count:formatNumber(data.returningPlayers)}) : '';
+  const active=data?.uniquePlayers>0;
+  const returning = active ? t('{count} returning', {count:formatNumber(data.returningPlayers)}) : '';
   const rows = [
-    ['Visits', formatNumber(data.visits), 'log-in', 'Sessions started in this period'],
-    ['Unique players', formatNumber(data.uniquePlayers), 'users', returning],
-    ['Average session', duration(data.averageSessionSeconds), 'timer', t('{count} completed sessions', { count:formatNumber(data.completedSessions) })],
-    ['Peak online', formatNumber(data.peakOnline), 'activity', 'Highest observed simultaneous player count'],
-    ['Total play time', duration(data.playSeconds), 'clock', 'Time spent within the selected period'],
+    ['Visits', active ? formatNumber(data.visits) : '—', 'log-in', 'Sessions started in this period'],
+    ['Unique players', active ? formatNumber(data.uniquePlayers) : '—', 'users', returning],
+    ['Average session', duration(data?.averageSessionSeconds), 'timer', active ? t('{count} completed sessions', {count:formatNumber(data.completedSessions)}) : ''],
+    ['Peak online', active ? formatNumber(data.peakOnline) : '—', 'activity', 'Highest observed simultaneous player count'],
+    ['Total play time', active ? duration(data.playSeconds) : '—', 'clock', 'Time spent within the selected period'],
   ];
   return `<div class="analytics-metrics">${rows.map(([label,value,image,note])=>`<article class="card analytics-metric">
-    <span>${icon(image)}${esc(t(label))}</span><strong>${esc(value)}</strong><small>${esc(t(note))}</small></article>`).join('')}</div>`;
+    <span>${icon(image)}${esc(t(label))}</span><strong>${esc(value)}</strong><small>${esc(t(data ? (value==='—' ? 'No activity yet' : note) : 'Loading analytics…'))}</small></article>`).join('')}</div>`;
 }
 
 function trendCard() {
   return card('Daily activity', `<div class="card-pad stack"><div class="analytics-tabs" aria-label="${esc(t('Daily metric'))}">
     ${metrics.map(([id,label])=>`<button type="button" class="button quiet" data-analytics-metric="${id}">${esc(t(label))}</button>`).join('')}
-    </div><div data-analytics-chart></div><output class="analytics-day-value" data-analytics-day aria-live="polite"></output></div>`, '', 'activity');
+    </div><div data-analytics-chart><p class="muted">${esc(t('Loading analytics…'))}</p></div><output class="analytics-day-value" data-analytics-day aria-live="polite"></output></div>`, '', 'activity');
 }
 
 function histogram(data) {
-  const max = Math.max(1,...data.durationBuckets);
-  const content = data.completedSessions ? `<ol class="analytics-histogram">${durations.map((label,index)=>{
+  const max = Math.max(1,...(data?.durationBuckets ?? []));
+  const content = data?.completedSessions ? `<ol class="analytics-histogram">${durations.map((label,index)=>{
     const count = data.durationBuckets[index];
     return `<li><span>${esc(t(label))}</span><span class="analytics-progress"><i style="--fill:${100*count/max}%"></i></span>
       <strong>${esc(formatNumber(count))}</strong></li>`;
-  }).join('')}</ol>` : `<p class="muted">${esc(t('No completed sessions started in this period.'))}</p>`;
+  }).join('')}</ol>` : data ? noActivity() : `<p class="muted">${esc(t('Loading analytics…'))}</p>`;
   return card('Session duration', `<div class="card-pad">${content}</div>`, '', 'timer');
 }
 
 function playerTable(data) {
-  return card('Players by time spent', table(['Player','Visits','Total play time'], data.topPlayers.map(player=>[
+  return card('Players by time spent', data?.topPlayers.length ? table(['Player','Visits','Total play time'], data.topPlayers.map(player=>[
     `<button type="button" class="button quiet player-name" data-analytics-player="${esc(player.steam)}">${icon('user-cog')}${esc(player.name)}</button>`,
     esc(formatNumber(player.visits)), esc(duration(player.playSeconds)),
-  ])), '', 'users');
+  ])) : `<div class="card-pad">${data ? noActivity() : `<p class="muted">${esc(t('Loading analytics…'))}</p>`}</div>`, '', 'users');
 }
 
 export function mountAnalytics(host, profile, call, signal, options) {
   if (!host || !profile) return;
   const results = host.querySelector('[data-analytics-results]');
   const timestamp = host.querySelector('[data-analytics-snapshot]');
+  const quality=host.querySelector('[data-analytics-quality]');
   let revision = 0, selected = 0, data;
   function selectDay(index, focus = false) {
     selected = index;
@@ -83,9 +90,11 @@ export function mountAnalytics(host, profile, call, signal, options) {
   }
   function drawTrend() {
     const metric = options.metric;
-    const max = Math.max(1,...data.days.map(day=>day[metric]));
     for (const tab of host.querySelectorAll('[data-analytics-metric]')) tab.setAttribute('aria-pressed', String(tab.dataset.analyticsMetric === metric));
     const plot = host.querySelector('[data-analytics-chart]');
+    host.querySelector('[data-analytics-day]').textContent='';
+    if (!data.days.some(day=>day[metric]>0)) { plot.innerHTML=noActivity(); return; }
+    const max = Math.max(...data.days.map(day=>day[metric]));
     const label = t(metrics.find(([id])=>id===metric)[1]);
     plot.innerHTML = `<div class="analytics-scale"><span>${esc(metricValue(metric,max))}</span><span>${esc(metricValue(metric,0))}</span></div>
       <div class="analytics-chart-scroll"><div class="analytics-bars" role="group" aria-label="${esc(label)}" style="--bucket-count:${data.days.length}">
@@ -100,23 +109,30 @@ export function mountAnalytics(host, profile, call, signal, options) {
     data = null;
     timestamp.textContent = '';
     results.setAttribute('aria-busy','true');
-    results.innerHTML = empty('activity','Loading analytics…','Reading this instance’s recorded player sessions.');
+    quality.hidden=true;
+    const widget = name => results.querySelector(`[data-widget="${name}"]`);
+    widget('summary').innerHTML=summary(null);
+    widget('trend').innerHTML=trendCard();
+    widget('histogram').innerHTML=histogram(null);
+    widget('players').innerHTML=playerTable(null);
     try {
       const snapshot = await call('player_analytics',{id:profile.id,boundaries:boundaries(Number(options.period))});
       if (signal.aborted || revision !== request) return;
       data = snapshot;
       timestamp.textContent = t('Snapshot at {time}',{time:date(data.sampledAt)});
-      if (!data.uniquePlayers) {
-        results.innerHTML = empty('users','No player sessions in this period',data.earliestSession ?
-          t('First recorded session · {time}',{time:date(data.earliestSession)}) : 'Analytics will appear as RustForge observes player sessions.');
-      } else {
-        selected = data.days.length - 1;
-        results.innerHTML = summary(data) + trendCard() + `<div class="analytics-secondary">${histogram(data)}${playerTable(data)}</div>` +
-          `<p class="muted analytics-note">${esc(t('Times use your local time zone. Averages use completed sessions that started in the selected period.'))}</p>`;
-        drawTrend();
-      }
+      if(data.gapDetected){ quality.hidden=false; quality.className='notice'; quality.textContent=t('Player telemetry history has a gap.'); }
+      selected = data.days.length - 1;
+      const jobs=[() => {widget('summary').innerHTML=summary(snapshot);},drawTrend,
+        () => {widget('histogram').innerHTML=histogram(snapshot);},() => {widget('players').innerHTML=playerTable(snapshot);}];
+      await Promise.all(jobs.map(render=>new Promise((resolve,reject)=>requestAnimationFrame(()=>{
+        try { if (!signal.aborted && revision===request) render(); resolve(); } catch(error) { reject(error); }
+      }))));
     } catch (error) {
-      if (!signal.aborted && revision === request) results.innerHTML = empty('circle-alert','Could not load analytics',String(error));
+      if (!signal.aborted && revision === request) {
+        quality.hidden=false; quality.className='notice error'; quality.textContent=t(String(error));
+        results.querySelectorAll('.analytics-metric small,[data-analytics-chart],[data-widget="histogram"] .card-pad,[data-widget="players"] .card-pad')
+          .forEach(element=>{element.textContent=t('Analytics unavailable');});
+      }
     } finally {
       if (!signal.aborted && revision === request) results.setAttribute('aria-busy','false');
     }

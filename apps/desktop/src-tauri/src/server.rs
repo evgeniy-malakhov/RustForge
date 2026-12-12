@@ -1,7 +1,7 @@
 use crate::state::{logger, rcon, App};
 use rustforge_core::{error, origin, Profile, Result};
 use rustforge_process::{command, executable, pipe, Journal, Operation};
-use rustforge_storage::{atomic_write, files, secret};
+use rustforge_storage::{atomic_write, files, maintenance as storage, secret};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -132,6 +132,9 @@ pub(crate) async fn install_framework(
 }
 
 pub fn start(handle: &AppHandle, profile: &Profile) -> Result<()> {
+    if storage::pending(profile)?.is_some() {
+        return Err("Resolve interrupted maintenance before starting the server.".into());
+    }
     let app = handle.state::<App>();
     let mut runtime = app.runtime.lock().map_err(error)?;
     if runtime.pid(&profile.id)?.is_some() {
@@ -327,6 +330,7 @@ pub async fn stop(
             }
         }
     }
+    let mut quit_error = None;
     if !force {
         if countdown > 0 {
             rcon(
@@ -339,7 +343,7 @@ pub async fn stop(
         }
         rcon(handle, profile, "server.save".into()).await?;
         sleep(Duration::from_secs(2)).await;
-        let _ = rcon(handle, profile, "quit".into()).await;
+        quit_error = rcon(handle, profile, "quit".into()).await.err();
     }
     for _ in 0..45 {
         if app
@@ -349,13 +353,15 @@ pub async fn stop(
             .pid(&profile.id)?
             .is_none()
         {
-            app.rcon.invalidate(&profile.id);
+            app.invalidate_connection(&profile.id);
             crate::players::stopped(&app, &profile.id);
             return Ok(());
         }
         sleep(Duration::from_secs(1)).await;
     }
-    Err("Server is still running. Check the console before retrying or using Force stop.".into())
+    Err(quit_error.unwrap_or_else(|| {
+        "Server is still running. Check the console before retrying or using Force stop.".into()
+    }))
 }
 
 pub async fn install(
@@ -573,31 +579,58 @@ pub async fn maintenance(
                 .map_err(|_| "The installation is finishing.")?;
             Ok("Cancellation requested.".into())
         }
-        "backup" | "wipe" | "wipe-blueprints" => {
+        "backup" | "backup-full" | "wipe" | "wipe-blueprints" => {
+            if storage::pending(profile)?.is_some() {
+                return Err("Resolve interrupted maintenance before changing world files.".into());
+            }
+            let wiped = action.starts_with("wipe");
             reserve(
                 &app,
                 profile,
-                if action == "backup" {
-                    "Backing up"
-                } else {
-                    "Wiping"
-                },
-                true,
+                if wiped { "Wiping" } else { "Backing up" },
+                wiped,
                 None,
             )?;
-            let instance = profile.clone();
-            let wiped = action.starts_with("wipe");
-            let action = action.to_owned();
-            let result = tauri::async_runtime::spawn_blocking(move || {
-                if action == "backup" {
-                    files::backup(&instance)
-                } else {
-                    files::wipe(&instance, action == "wipe-blueprints")
+            let result = async {
+                let _archive = app.archive_io.acquire().await.map_err(error)?;
+                let running = app
+                    .runtime
+                    .lock()
+                    .map_err(error)?
+                    .pid(&profile.id)?
+                    .is_some();
+                if running {
+                    stop(handle, profile, false, countdown.min(120)).await?;
                 }
-            })
+                let instance = profile.clone();
+                let blueprints = action == "wipe-blueprints";
+                let scope = if action == "backup-full" {
+                    storage::Scope::Full
+                } else {
+                    storage::Scope::World
+                };
+                let result = tauri::async_runtime::spawn_blocking(move || {
+                    if wiped {
+                        storage::wipe(&instance, blueprints)
+                    } else {
+                        storage::backup(&instance, scope)
+                    }
+                })
+                .await
+                .map_err(error)
+                .and_then(|result| result);
+                if running {
+                    if let Err(err) = start(handle, profile) {
+                        let outcome = match result {
+                            Ok(message) | Err(message) => message,
+                        };
+                        return Err(format!("{outcome} Restart after backup failed: {err}"));
+                    }
+                }
+                result
+            }
             .await;
             finished(&app, &profile.id);
-            let result = result.map_err(error)?;
             if result.is_ok() && wiped {
                 crate::activity::forget_world(&app, &profile.id);
                 crate::players::wipe(&app, &profile.id);
@@ -615,8 +648,12 @@ pub async fn scheduled_wipe(
     countdown: u64,
 ) -> Result<String> {
     let app = handle.state::<App>();
+    if storage::pending(profile)?.is_some() {
+        return Err("Resolve interrupted maintenance before scheduling another wipe.".into());
+    }
     reserve(&app, profile, "Wiping", false, None)?;
     let result = async {
+        let _archive = app.archive_io.acquire().await.map_err(error)?;
         let was_running = app
             .runtime
             .lock()
@@ -639,7 +676,7 @@ pub async fn scheduled_wipe(
         }
         let profile_copy = profile.clone();
         let result =
-            tauri::async_runtime::spawn_blocking(move || files::wipe(&profile_copy, blueprints))
+            tauri::async_runtime::spawn_blocking(move || storage::wipe(&profile_copy, blueprints))
                 .await
                 .map_err(error)??;
         crate::activity::forget_world(&app, &profile.id);

@@ -1,12 +1,12 @@
 use crate::atomic_write;
-use rustforge_core::{error, now, Profile, Result};
+use rustforge_core::{error, Profile, Result};
 use serde::Serialize;
 use std::{
     fs,
-    io::{Read, Write},
+    io::Read,
     path::{Component, Path, PathBuf},
 };
-use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
+use zip::ZipArchive;
 
 const TEXT_LIMIT: u64 = 2 * 1024 * 1024;
 
@@ -260,139 +260,4 @@ pub fn preserve_framework_data(path: &Path) -> bool {
     ]
     .iter()
     .any(|prefix| normalized.starts_with(prefix))
-}
-
-pub fn backup(profile: &Profile) -> Result<String> {
-    profile.local()?;
-    let root = profile.root.canonicalize().map_err(error)?;
-    let backups = scoped(&root, ".rustforge-backups")?;
-    fs::create_dir_all(&backups).map_err(error)?;
-    let filename = backups.join(format!(
-        "{}-{}-{}.zip",
-        profile.identity,
-        now(),
-        uuid::Uuid::new_v4()
-    ));
-    let temp = tempfile::NamedTempFile::new_in(&backups).map_err(error)?;
-    let mut archive = ZipWriter::new(temp.reopen().map_err(error)?);
-    let directories = [
-        format!("server/{}", profile.identity),
-        "oxide".into(),
-        "carbon".into(),
-        "HarmonyMods".into(),
-    ];
-    for path in directories {
-        let full = scoped(&root, &path)?;
-        if full.exists() {
-            add_to_archive(&root, &full, &mut archive)?;
-        }
-    }
-    archive.finish().map_err(error)?;
-    temp.persist(&filename).map_err(error)?;
-    Ok(filename.display().to_string())
-}
-
-pub fn restore_world(profile: &Profile, archive: &str) -> Result<String> {
-    profile.local()?;
-    if archive.contains(['/', '\\'])
-        || !archive.starts_with(&format!("{}-", profile.identity))
-        || !archive.ends_with(".zip")
-    {
-        return Err("Select a backup archive for this server.".into());
-    }
-    let root = profile.root.canonicalize().map_err(error)?;
-    let snapshot = scoped(&root, &format!(".rustforge-backups/{archive}"))?;
-    let staging = tempfile::tempdir_in(&root).map_err(error)?;
-    extract(
-        fs::File::open(snapshot).map_err(error)?,
-        staging.path(),
-        false,
-    )?;
-    let relative = format!("server/{}", profile.identity);
-    let source = scoped(staging.path(), &relative)?;
-    if !source.is_dir() {
-        return Err("This archive does not contain the selected world.".into());
-    }
-    let destination = scoped(&root, &relative)?;
-    let backup_path = backup(profile)?;
-    fs::create_dir_all(destination.parent().ok_or("Missing world directory.")?).map_err(error)?;
-    let trash = scoped(
-        &root,
-        &format!(".rustforge-trash/restore-{}", uuid::Uuid::new_v4()),
-    )?;
-    let had_world = destination.exists();
-    if had_world {
-        fs::create_dir_all(trash.parent().ok_or("Missing trash directory.")?).map_err(error)?;
-        fs::rename(&destination, &trash).map_err(error)?;
-    }
-    if let Err(err) = fs::rename(&source, &destination) {
-        if had_world {
-            if let Err(rollback) = fs::rename(&trash, &destination) {
-                return Err(format!("Restore failed: {err}. Rollback failed: {rollback}. Previous world: {}. Backup: {backup_path}", trash.display()));
-            }
-        }
-        return Err(format!("Restore failed: {err}. Backup: {backup_path}"));
-    }
-    Ok(format!(
-        "World restored. Previous world backup: {backup_path}"
-    ))
-}
-
-fn add_to_archive(root: &Path, path: &Path, archive: &mut ZipWriter<fs::File>) -> Result<()> {
-    let relative = path
-        .strip_prefix(root)
-        .map_err(error)?
-        .to_string_lossy()
-        .replace('\\', "/");
-    scoped(root, &relative)?;
-    let options = SimpleFileOptions::default()
-        .large_file(true)
-        .compression_method(zip::CompressionMethod::Deflated);
-    if path.is_dir() {
-        archive.add_directory(&relative, options).map_err(error)?;
-        for child in fs::read_dir(path).map_err(error)? {
-            add_to_archive(root, &child.map_err(error)?.path(), archive)?;
-        }
-    } else {
-        archive.start_file(relative, options).map_err(error)?;
-        std::io::copy(&mut fs::File::open(path).map_err(error)?, archive).map_err(error)?;
-        archive.flush().map_err(error)?;
-    }
-    Ok(())
-}
-
-pub fn wipe(profile: &Profile, blueprints: bool) -> Result<String> {
-    let backup = backup(profile)?;
-    let identity = scoped(&profile.root, &format!("server/{}", profile.identity))?;
-    let trash = scoped(
-        &profile.root,
-        &format!(".rustforge-trash/wipe-{}", uuid::Uuid::new_v4()),
-    )?;
-    fs::create_dir_all(&trash).map_err(error)?;
-    let mut moved = Vec::new();
-    for entry in fs::read_dir(&identity).map_err(error)? {
-        let entry = entry.map_err(error)?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let map = name.contains(".sav") || name.ends_with(".map");
-        let blueprint = blueprints && name.starts_with("player.blueprints.");
-        if (map || blueprint) && entry.file_type().map_err(error)?.is_file() {
-            let original = scoped(
-                &profile.root,
-                &format!("server/{}/{name}", profile.identity),
-            )?;
-            let destination = trash.join(&name);
-            if let Err(err) = fs::rename(&original, &destination) {
-                for (original, destination) in moved.iter().rev() {
-                    let _ = fs::rename(destination, original);
-                }
-                return Err(format!("Wipe interrupted: {err}. Backup: {backup}"));
-            }
-            moved.push((original, destination));
-        }
-    }
-    Ok(format!(
-        "Moved {} files to {}. Backup: {backup}",
-        moved.len(),
-        trash.display()
-    ))
 }
