@@ -1,0 +1,28 @@
+[workspace]
+members = ["apps/desktop/src-tauri", "crates/*"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+rustforge-core = { path = "crates/core" }
+rustforge-api = { path = "crates/api" }
+rustforge-process = { path = "crates/process" }
+rustforge-storage = { path = "crates/storage" }
+rustforge-steamcmd = { path = "crates/steamcmd" }
+rustforge-rcon = { path = "crates/rcon" }
+rustforge-plugins = { path = "crates/plugins" }
+rustforge-metrics = { path = "crates/metrics" }
+rustforge-scheduler = { path = "crates/scheduler" }
+rustforge-map = { path = "crates/map" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["process", "net", "time", "sync", "io-util", "macros", "rt"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart"] }
+uuid = { version = "1", features = ["v4"] }
+
+[profile.release]
+lto = "thin"
+strip = true

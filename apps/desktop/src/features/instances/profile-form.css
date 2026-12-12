@@ -1,0 +1,70 @@
+.profile-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+dialog.profile-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  width: min(710px, calc(100vw - 24px));
+  max-width: none;
+  max-height: min(660px, calc(100dvh - 38px));
+}
+.profile-dialog > .dialog-body { padding: 0; min-height: 0; display: grid; }
+.profile-fields {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+}
+.profile-section {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.profile-section h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 650;
+}
+.profile-hint, .profile-refresh > span {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.profile-refresh {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.profile-advanced > summary {
+  color: var(--subtle);
+  cursor: pointer;
+  font-size: 13px;
+}
+.profile-advanced > label {
+  margin-top: 10px;
+}
+.profile-advanced > .form-grid { margin-top: 10px; }
+.profile-advanced > p { margin-top: 8px; }
+.profile-check { display: flex; gap: 8px; align-items: center; }
+.profile-check input { width: auto; accent-color: var(--orange); }
+.profile-footer {
+  flex: none;
+  justify-content: flex-end;
+  padding: 10px 14px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+[data-profile-error]:not([hidden]) { flex:1 0 100%; margin:0; }

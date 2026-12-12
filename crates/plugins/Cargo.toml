@@ -1,0 +1,11 @@
+[package]
+name = "rustforge-plugins"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+rustforge-core.workspace = true
+rustforge-api.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true

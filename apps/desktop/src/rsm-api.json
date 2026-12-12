@@ -1,0 +1,1939 @@
+[
+  {
+    "anchor": "ep-get-api-server-status",
+    "method": "GET",
+    "route": "/api/server/status",
+    "module": "server",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-server-history",
+    "method": "GET",
+    "route": "/api/server/history",
+    "module": "server",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-server-metrics-history",
+    "method": "GET",
+    "route": "/api/server/metrics-history",
+    "module": "server",
+    "level": "view",
+    "query": [
+      "range"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-server-start",
+    "method": "POST",
+    "route": "/api/server/start",
+    "module": "server",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-server-stop",
+    "method": "POST",
+    "route": "/api/server/stop",
+    "module": "server",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-server-restart",
+    "method": "POST",
+    "route": "/api/server/restart",
+    "module": "server",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "countdown": 0
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-server-save",
+    "method": "POST",
+    "route": "/api/server/save",
+    "module": "server",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-server-kill",
+    "method": "POST",
+    "route": "/api/server/kill",
+    "module": "server",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-server-command",
+    "method": "POST",
+    "route": "/api/server/command",
+    "module": "server",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "command": ""
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-server-rendermap",
+    "method": "POST",
+    "route": "/api/server/rendermap",
+    "module": "livemap",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-installer-status",
+    "method": "GET",
+    "route": "/api/installer/status",
+    "module": "installer",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-installer-version",
+    "method": "GET",
+    "route": "/api/installer/version",
+    "module": "installer",
+    "level": "view",
+    "query": [
+      "branch",
+      "main",
+      "staging"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-installer-start",
+    "method": "POST",
+    "route": "/api/installer/start",
+    "module": "installer",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "branch": "",
+      "clean": false
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-installer-stop",
+    "method": "POST",
+    "route": "/api/installer/stop",
+    "module": "installer",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-installer-reset",
+    "method": "POST",
+    "route": "/api/installer/reset",
+    "module": "installer",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-installer-settings",
+    "method": "GET",
+    "route": "/api/installer/settings",
+    "module": "settings",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-put-api-installer-settings",
+    "method": "PUT",
+    "route": "/api/installer/settings",
+    "module": "settings",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "serverPath": "",
+      "cpuAffinity": [
+        0
+      ],
+      "autoStartServer": false
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-config",
+    "method": "GET",
+    "route": "/api/config",
+    "module": "config",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-put-api-config",
+    "method": "PUT",
+    "route": "/api/config",
+    "module": "config",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "hostname": "",
+      "maxplayers": 0
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-rustmaps-preview",
+    "method": "GET",
+    "route": "/api/rustmaps/preview",
+    "module": "config",
+    "level": "view",
+    "query": [
+      "seed",
+      "size"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-players-online",
+    "method": "GET",
+    "route": "/api/players/online",
+    "module": "players",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-players",
+    "method": "GET",
+    "route": "/api/players",
+    "module": "players",
+    "level": "view",
+    "query": [
+      "search",
+      "limit",
+      "online",
+      "true",
+      "false",
+      "offset"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-players-events",
+    "method": "GET",
+    "route": "/api/players/events",
+    "module": "players",
+    "level": "view",
+    "query": [
+      "steamId",
+      "limit",
+      "from",
+      "to",
+      "types",
+      "player_join",
+      "player_leave",
+      "player_death",
+      "player_wounded",
+      "player_respawn",
+      "player_chat",
+      "pve_kill",
+      "player_muted",
+      "player_unmuted",
+      "player_authlevel",
+      "admin_command"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-players-states",
+    "method": "GET",
+    "route": "/api/players/states",
+    "module": "players",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-players-steamid-profile",
+    "method": "GET",
+    "route": "/api/players/{steamId}/profile",
+    "module": "players",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-players-steamid-combat-stats",
+    "method": "GET",
+    "route": "/api/players/{steamId}/combat-stats",
+    "module": "players",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-players-steamid-refresh-steam",
+    "method": "POST",
+    "route": "/api/players/{steamId}/refresh-steam",
+    "module": "players",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-players-steamid-kick",
+    "method": "POST",
+    "route": "/api/players/{steamId}/kick",
+    "module": "players",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "reason": ""
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-players-steamid-ban",
+    "method": "POST",
+    "route": "/api/players/{steamId}/ban",
+    "module": "players",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "reason": "",
+      "duration": 0
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-players-steamid-unban",
+    "method": "POST",
+    "route": "/api/players/{steamId}/unban",
+    "module": "players",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-players-steamid-mute",
+    "method": "POST",
+    "route": "/api/players/{steamId}/mute",
+    "module": "players",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "duration": 0
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-players-steamid-unmute",
+    "method": "POST",
+    "route": "/api/players/{steamId}/unmute",
+    "module": "players",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-players-steamid-skipqueue",
+    "method": "POST",
+    "route": "/api/players/{steamId}/skipqueue",
+    "module": "players",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-players-steamid-teleport",
+    "method": "POST",
+    "route": "/api/players/{steamId}/teleport",
+    "module": "players",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "toSteamId": ""
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-players-steamid-authlevel",
+    "method": "POST",
+    "route": "/api/players/{steamId}/authlevel",
+    "module": "players",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "level": 0
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-players-bans",
+    "method": "GET",
+    "route": "/api/players/bans",
+    "module": "players",
+    "level": "view",
+    "query": [
+      "active",
+      "true"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-players-bans-live",
+    "method": "GET",
+    "route": "/api/players/bans/live",
+    "module": "players",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-players-kicks",
+    "method": "GET",
+    "route": "/api/players/kicks",
+    "module": "players",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-players-mutes",
+    "method": "GET",
+    "route": "/api/players/mutes",
+    "module": "players",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-players-auth-changes",
+    "method": "GET",
+    "route": "/api/players/auth-changes",
+    "module": "players",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-players-admin-commands",
+    "method": "GET",
+    "route": "/api/players/admin-commands",
+    "module": "players",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-inventory-items",
+    "method": "GET",
+    "route": "/api/inventory/items",
+    "module": "players",
+    "level": "view",
+    "query": [
+      "search",
+      "limit"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-inventory-give-steamid",
+    "method": "POST",
+    "route": "/api/inventory/give/{steamId}",
+    "module": "players",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "item": "",
+      "amount": 0,
+      "skinId": 0
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-inventory-loadouts",
+    "method": "GET",
+    "route": "/api/inventory/loadouts",
+    "module": "players",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-inventory-loadouts",
+    "method": "POST",
+    "route": "/api/inventory/loadouts",
+    "module": "players",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "name": "",
+      "items": [
+        {
+          "shortname": "",
+          "name": "",
+          "amount": 0,
+          "skinId": 0
+        }
+      ]
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-put-api-inventory-loadouts-id",
+    "method": "PUT",
+    "route": "/api/inventory/loadouts/{id}",
+    "module": "players",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-delete-api-inventory-loadouts-id",
+    "method": "DELETE",
+    "route": "/api/inventory/loadouts/{id}",
+    "module": "players",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-inventory-loadouts-id-give-steamid",
+    "method": "POST",
+    "route": "/api/inventory/loadouts/{id}/give/{steamId}",
+    "module": "players",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-demos",
+    "method": "GET",
+    "route": "/api/demos",
+    "module": "demos",
+    "level": "view",
+    "query": [
+      "steamId",
+      "limit",
+      "offset"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-demos-status",
+    "method": "GET",
+    "route": "/api/demos/status",
+    "module": "demos",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-demos-start",
+    "method": "POST",
+    "route": "/api/demos/start",
+    "module": "demos",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "steamId": "",
+      "minutes": 0
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-demos-stop",
+    "method": "POST",
+    "route": "/api/demos/stop",
+    "module": "demos",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "steamId": ""
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-put-api-demos-auto-steamid",
+    "method": "PUT",
+    "route": "/api/demos/auto/{steamId}",
+    "module": "demos",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "enabled": false
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-demos-download-ticket",
+    "method": "POST",
+    "route": "/api/demos/download-ticket",
+    "module": "demos",
+    "level": "view",
+    "query": [],
+    "body": {
+      "ids": [
+        0
+      ]
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-patch-api-demos-id",
+    "method": "PATCH",
+    "route": "/api/demos/{id}",
+    "module": "demos",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "pinned": false,
+      "note": ""
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-delete-api-demos-id",
+    "method": "DELETE",
+    "route": "/api/demos/{id}",
+    "module": "demos",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-teams",
+    "method": "GET",
+    "route": "/api/teams",
+    "module": "teams",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-teams-teamid-kick",
+    "method": "POST",
+    "route": "/api/teams/{teamId}/kick",
+    "module": "teams",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "steamId": ""
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-teams-teamid-promote",
+    "method": "POST",
+    "route": "/api/teams/{teamId}/promote",
+    "module": "teams",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-teams-teamid-disband",
+    "method": "POST",
+    "route": "/api/teams/{teamId}/disband",
+    "module": "teams",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-clans",
+    "method": "GET",
+    "route": "/api/clans",
+    "module": "clans",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-clans-clanid-kick",
+    "method": "POST",
+    "route": "/api/clans/{clanId}/kick",
+    "module": "clans",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-clans-clanid-role",
+    "method": "POST",
+    "route": "/api/clans/{clanId}/role",
+    "module": "clans",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "steamId": "",
+      "roleId": 0
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-clans-clanid-cancel-invite",
+    "method": "POST",
+    "route": "/api/clans/{clanId}/cancel-invite",
+    "module": "clans",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-clans-clanid-disband",
+    "method": "POST",
+    "route": "/api/clans/{clanId}/disband",
+    "module": "clans",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-chat-logs",
+    "method": "GET",
+    "route": "/api/chat-logs",
+    "module": "chatlogs",
+    "level": "view",
+    "query": [
+      "channel",
+      "limit",
+      "steamId",
+      "search",
+      "global",
+      "team",
+      "local",
+      "clan",
+      "from",
+      "to",
+      "offset"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-chat-logs-players",
+    "method": "GET",
+    "route": "/api/chat-logs/players",
+    "module": "chatlogs",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-leaderboard",
+    "method": "GET",
+    "route": "/api/leaderboard",
+    "module": "leaderboard",
+    "level": "view",
+    "query": [
+      "sort",
+      "limit",
+      "from",
+      "to",
+      "kd",
+      "kills",
+      "deaths",
+      "headshotPct"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-reports",
+    "method": "GET",
+    "route": "/api/reports",
+    "module": "reports",
+    "level": "view",
+    "query": [
+      "status",
+      "limit",
+      "open",
+      "in_progress",
+      "resolved",
+      "dismissed",
+      "kind",
+      "player",
+      "feedback",
+      "type",
+      "general",
+      "bug",
+      "cheat",
+      "abuse",
+      "idea",
+      "offensive",
+      "rules",
+      "targetId",
+      "offset"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-reports-id",
+    "method": "GET",
+    "route": "/api/reports/{id}",
+    "module": "reports",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-reports-id-image",
+    "method": "GET",
+    "route": "/api/reports/{id}/image",
+    "module": "reports",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-patch-api-reports-id",
+    "method": "PATCH",
+    "route": "/api/reports/{id}",
+    "module": "reports",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "status": "",
+      "note": ""
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-delete-api-reports-id",
+    "method": "DELETE",
+    "route": "/api/reports/{id}",
+    "module": "reports",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-mods-status",
+    "method": "GET",
+    "route": "/api/mods/status",
+    "module": "mods",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-mods-switch",
+    "method": "POST",
+    "route": "/api/mods/switch",
+    "module": "mods",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "framework": "",
+      "branch": ""
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-mods-stop",
+    "method": "POST",
+    "route": "/api/mods/stop",
+    "module": "mods",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-mods-reset",
+    "method": "POST",
+    "route": "/api/mods/reset",
+    "module": "mods",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-mods-oxide-version",
+    "method": "GET",
+    "route": "/api/mods/oxide/version",
+    "module": "mods",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-mods-oxide-config",
+    "method": "GET",
+    "route": "/api/mods/oxide/config",
+    "module": "mods",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-put-api-mods-oxide-config",
+    "method": "PUT",
+    "route": "/api/mods/oxide/config",
+    "module": "mods",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-mods-carbon-modules",
+    "method": "GET",
+    "route": "/api/mods/carbon/modules",
+    "module": "mods",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-mods-carbon-modules-name-config",
+    "method": "GET",
+    "route": "/api/mods/carbon/modules/{name}/config",
+    "module": "mods",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-put-api-mods-carbon-modules-name-config",
+    "method": "PUT",
+    "route": "/api/mods/carbon/modules/{name}/config",
+    "module": "mods",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-plugins-installed",
+    "method": "GET",
+    "route": "/api/plugins/installed",
+    "module": "mods",
+    "level": "view",
+    "query": [
+      "framework"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-plugins-check-updates",
+    "method": "GET",
+    "route": "/api/plugins/check-updates",
+    "module": "mods",
+    "level": "view",
+    "query": [
+      "framework"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-plugins-umod-search",
+    "method": "GET",
+    "route": "/api/plugins/umod/search",
+    "module": "mods",
+    "level": "view",
+    "query": [
+      "q",
+      "page",
+      "sort",
+      "tag"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-plugins-umod-tags",
+    "method": "GET",
+    "route": "/api/plugins/umod/tags",
+    "module": "mods",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-plugins-umod-info-id",
+    "method": "GET",
+    "route": "/api/plugins/umod/info/{id}",
+    "module": "mods",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-plugins-codefling-search",
+    "method": "GET",
+    "route": "/api/plugins/codefling/search",
+    "module": "mods",
+    "level": "view",
+    "query": [
+      "q",
+      "sortBy"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-plugins-codefling-purchased",
+    "method": "GET",
+    "route": "/api/plugins/codefling/purchased",
+    "module": "mods",
+    "level": "view",
+    "query": [
+      "q",
+      "sortBy"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-plugins-codefling-status",
+    "method": "GET",
+    "route": "/api/plugins/codefling/status",
+    "module": "mods",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-plugins-install",
+    "method": "POST",
+    "route": "/api/plugins/install",
+    "module": "mods",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "framework": "",
+      "source": "",
+      "id": "",
+      "filename": "",
+      "version": "",
+      "downloadUrl": ""
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-plugins-update",
+    "method": "POST",
+    "route": "/api/plugins/update",
+    "module": "mods",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "framework": "",
+      "filename": ""
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-plugins-upload",
+    "method": "POST",
+    "route": "/api/plugins/upload",
+    "module": "mods",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": true
+  },
+  {
+    "anchor": "ep-delete-api-plugins-filename",
+    "method": "DELETE",
+    "route": "/api/plugins/{filename}",
+    "module": "mods",
+    "level": "manage",
+    "query": [
+      "framework"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-plugins-name-config",
+    "method": "GET",
+    "route": "/api/plugins/{name}/config",
+    "module": "mods",
+    "level": "view",
+    "query": [
+      "framework"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-put-api-plugins-name-config",
+    "method": "PUT",
+    "route": "/api/plugins/{name}/config",
+    "module": "mods",
+    "level": "manage",
+    "query": [
+      "framework"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-wipes-schedule",
+    "method": "GET",
+    "route": "/api/wipes/schedule",
+    "module": "wipes",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-put-api-wipes-schedule",
+    "method": "PUT",
+    "route": "/api/wipes/schedule",
+    "module": "wipes",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "enabled": false,
+      "dayOfWeek": 0,
+      "timeOfDay": ""
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-wipes-schedule-test-backup-path",
+    "method": "POST",
+    "route": "/api/wipes/schedule/test-backup-path",
+    "module": "wipes",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "path": ""
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-wipes-run",
+    "method": "POST",
+    "route": "/api/wipes/run",
+    "module": "wipes",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-wipes-history",
+    "method": "GET",
+    "route": "/api/wipes/history",
+    "module": "wipes",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-wipes-scheduled",
+    "method": "GET",
+    "route": "/api/wipes/scheduled",
+    "module": "wipes",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-wipes-forced-schedule",
+    "method": "GET",
+    "route": "/api/wipes/forced-schedule",
+    "module": "wipes",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-put-api-wipes-forced-schedule",
+    "method": "PUT",
+    "route": "/api/wipes/forced-schedule",
+    "module": "wipes",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-map-lists",
+    "method": "GET",
+    "route": "/api/map-lists",
+    "module": "wipes",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-map-lists",
+    "method": "POST",
+    "route": "/api/map-lists",
+    "module": "wipes",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "name": "",
+      "mode": "",
+      "entries": [
+        {
+          "kind": "",
+          "label": "",
+          "seed": 0,
+          "worldSize": 0
+        }
+      ]
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-put-api-map-lists-id",
+    "method": "PUT",
+    "route": "/api/map-lists/{id}",
+    "module": "wipes",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-delete-api-map-lists-id",
+    "method": "DELETE",
+    "route": "/api/map-lists/{id}",
+    "module": "wipes",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-automations",
+    "method": "GET",
+    "route": "/api/automations",
+    "module": "automation",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-automations-id",
+    "method": "GET",
+    "route": "/api/automations/{id}",
+    "module": "automation",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-automations-id-runs",
+    "method": "GET",
+    "route": "/api/automations/{id}/runs",
+    "module": "automation",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-automations-next-runs",
+    "method": "GET",
+    "route": "/api/automations/next-runs",
+    "module": "automation",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-automations-catalog",
+    "method": "GET",
+    "route": "/api/automations/catalog",
+    "module": "automation",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-automations-templates",
+    "method": "GET",
+    "route": "/api/automations/templates",
+    "module": "automation",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-automations",
+    "method": "POST",
+    "route": "/api/automations",
+    "module": "automation",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "name": "",
+      "description": "",
+      "enabled": false,
+      "definition": ""
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-put-api-automations-id",
+    "method": "PUT",
+    "route": "/api/automations/{id}",
+    "module": "automation",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "version": 0,
+      "name": "",
+      "enabled": false,
+      "definition": {
+        "mode": "",
+        "max": 0,
+        "triggers": [
+          {
+            "kind": "",
+            "command": "",
+            "channels": [
+              ""
+            ],
+            "allow": "",
+            "cooldownSeconds": 0
+          }
+        ],
+        "conditions": [],
+        "actions": [
+          {
+            "kind": "",
+            "text": ""
+          }
+        ]
+      }
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-automations-id-enabled",
+    "method": "POST",
+    "route": "/api/automations/{id}/enabled",
+    "module": "automation",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "enabled": false
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-automations-id-run",
+    "method": "POST",
+    "route": "/api/automations/{id}/run",
+    "module": "automation",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-automations-id-reset",
+    "method": "POST",
+    "route": "/api/automations/{id}/reset",
+    "module": "automation",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-delete-api-automations-id",
+    "method": "DELETE",
+    "route": "/api/automations/{id}",
+    "module": "automation",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-automations-settings",
+    "method": "GET",
+    "route": "/api/automations/settings",
+    "module": "automation",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-put-api-automations-settings",
+    "method": "PUT",
+    "route": "/api/automations/settings",
+    "module": "automation",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "chatPrefix": "",
+      "sayPrefix": ""
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-automation-runs",
+    "method": "GET",
+    "route": "/api/automation-runs",
+    "module": "automation",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-automation-runs-id",
+    "method": "GET",
+    "route": "/api/automation-runs/{id}",
+    "module": "automation",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-automation-runs-id-cancel",
+    "method": "POST",
+    "route": "/api/automation-runs/{id}/cancel",
+    "module": "automation",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-automation-config",
+    "method": "GET",
+    "route": "/api/automation/config",
+    "module": "automation",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-put-api-automation-config",
+    "method": "PUT",
+    "route": "/api/automation/config",
+    "module": "automation",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-automation-log",
+    "method": "GET",
+    "route": "/api/automation/log",
+    "module": "automation",
+    "level": "view",
+    "query": [
+      "limit"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-discord-status",
+    "method": "GET",
+    "route": "/api/discord/status",
+    "module": "discord",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-discord-config",
+    "method": "GET",
+    "route": "/api/discord/config",
+    "module": "discord",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-put-api-discord-config",
+    "method": "PUT",
+    "route": "/api/discord/config",
+    "module": "discord",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-discord-test-connection",
+    "method": "POST",
+    "route": "/api/discord/test-connection",
+    "module": "discord",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-discord-avatar",
+    "method": "POST",
+    "route": "/api/discord/avatar",
+    "module": "discord",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-discord-channels",
+    "method": "GET",
+    "route": "/api/discord/channels",
+    "module": "discord",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-discord-members",
+    "method": "GET",
+    "route": "/api/discord/members",
+    "module": "discord",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-discord-groups",
+    "method": "GET",
+    "route": "/api/discord/groups",
+    "module": "discord",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-put-api-discord-members-discordid-group",
+    "method": "PUT",
+    "route": "/api/discord/members/{discordId}/group",
+    "module": "discord",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "groupId": 0
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-files-roots",
+    "method": "GET",
+    "route": "/api/files/roots",
+    "module": "files",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-files-list",
+    "method": "GET",
+    "route": "/api/files/list",
+    "module": "files",
+    "level": "view",
+    "query": [
+      "root",
+      "path"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-files-read",
+    "method": "GET",
+    "route": "/api/files/read",
+    "module": "files",
+    "level": "view",
+    "query": [
+      "root",
+      "path"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-files-tail",
+    "method": "GET",
+    "route": "/api/files/tail",
+    "module": "files",
+    "level": "view",
+    "query": [
+      "root",
+      "path"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-files-download-ticket",
+    "method": "POST",
+    "route": "/api/files/download-ticket",
+    "module": "files",
+    "level": "view",
+    "query": [],
+    "body": {
+      "root": "",
+      "paths": [
+        ""
+      ]
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-files-write",
+    "method": "POST",
+    "route": "/api/files/write",
+    "module": "files",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "root": "",
+      "path": "",
+      "content": "",
+      "expectedModifiedAt": 0
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-files-upload",
+    "method": "POST",
+    "route": "/api/files/upload",
+    "module": "files",
+    "level": "manage",
+    "query": [
+      "root",
+      "path",
+      "overwrite"
+    ],
+    "body": null,
+    "multipart": true
+  },
+  {
+    "anchor": "ep-post-api-files-create",
+    "method": "POST",
+    "route": "/api/files/create",
+    "module": "files",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-files-mkdir",
+    "method": "POST",
+    "route": "/api/files/mkdir",
+    "module": "files",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-files-rename",
+    "method": "POST",
+    "route": "/api/files/rename",
+    "module": "files",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-files-paste",
+    "method": "POST",
+    "route": "/api/files/paste",
+    "module": "files",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "sourceRoot": "",
+      "paths": [
+        ""
+      ],
+      "destRoot": "",
+      "destPath": "",
+      "mode": "",
+      "overwrite": false
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-files-extract",
+    "method": "POST",
+    "route": "/api/files/extract",
+    "module": "files",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "root": "",
+      "path": ""
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-files-delete",
+    "method": "POST",
+    "route": "/api/files/delete",
+    "module": "files",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "root": "",
+      "paths": [
+        ""
+      ]
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-notes",
+    "method": "GET",
+    "route": "/api/notes",
+    "module": "notes",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-notes",
+    "method": "POST",
+    "route": "/api/notes",
+    "module": "notes",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "title": "",
+      "category": "",
+      "content": ""
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-put-api-notes-slug",
+    "method": "PUT",
+    "route": "/api/notes/{slug}",
+    "module": "notes",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-delete-api-notes-slug",
+    "method": "DELETE",
+    "route": "/api/notes/{slug}",
+    "module": "notes",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-dashboards",
+    "method": "GET",
+    "route": "/api/dashboards",
+    "module": "dashboard",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-dashboards-id",
+    "method": "GET",
+    "route": "/api/dashboards/{id}",
+    "module": "dashboard",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-dashboards",
+    "method": "POST",
+    "route": "/api/dashboards",
+    "module": "dashboard",
+    "level": "manage",
+    "query": [],
+    "body": {
+      "name": "",
+      "visibility": ""
+    },
+    "multipart": false
+  },
+  {
+    "anchor": "ep-put-api-dashboards-id",
+    "method": "PUT",
+    "route": "/api/dashboards/{id}",
+    "module": "dashboard",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-delete-api-dashboards-id",
+    "method": "DELETE",
+    "route": "/api/dashboards/{id}",
+    "module": "dashboard",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-app-update-status",
+    "method": "GET",
+    "route": "/api/app-update/status",
+    "module": "appupdate",
+    "level": "view",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-get-api-app-update-log",
+    "method": "GET",
+    "route": "/api/app-update/log",
+    "module": "appupdate",
+    "level": "view",
+    "query": [
+      "limit"
+    ],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-app-update-check",
+    "method": "POST",
+    "route": "/api/app-update/check",
+    "module": "appupdate",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-app-update-start",
+    "method": "POST",
+    "route": "/api/app-update/start",
+    "module": "appupdate",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  },
+  {
+    "anchor": "ep-post-api-app-update-restore",
+    "method": "POST",
+    "route": "/api/app-update/restore",
+    "module": "appupdate",
+    "level": "manage",
+    "query": [],
+    "body": null,
+    "multipart": false
+  }
+]

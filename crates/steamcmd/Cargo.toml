@@ -1,0 +1,13 @@
+[package]
+name = "rustforge-steamcmd"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+rustforge-core.workspace = true
+rustforge-api.workspace = true
+rustforge-process.workspace = true
+rustforge-storage.workspace = true
+serde.workspace = true
+reqwest.workspace = true
+tokio.workspace = true

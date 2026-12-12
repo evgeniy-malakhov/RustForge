@@ -1,0 +1,9 @@
+[package]
+name = "rustforge-map"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+rustforge-core.workspace = true
+lz4_flex = "0.14"
+png = "0.18"
